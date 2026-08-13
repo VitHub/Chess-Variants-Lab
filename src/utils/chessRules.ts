@@ -77,11 +77,15 @@ export function findKing(board: Board, color: PieceColor): Square | null {
 }
 
 /**
- * Core Variant A Rule:
- * A piece can ONLY capture an opponent piece if both pieces have EQUAL capture tallies!
+ * Core Variant Rule:
+ * - Variant A: A piece can ONLY capture an opponent piece if both pieces have EQUAL capture tallies!
+ * - Variant B: A piece can capture any opponent piece with a tally count LESS THAN OR EQUAL to its own tally (attacker.captureTally >= target.captureTally).
  */
-export function canCapture(attacker: Piece, target: Piece): boolean {
+export function canCapture(attacker: Piece, target: Piece, variantId: string = 'A'): boolean {
   if (attacker.color === target.color) return false;
+  if (variantId === 'B') {
+    return attacker.captureTally >= target.captureTally;
+  }
   return attacker.captureTally === target.captureTally;
 }
 
@@ -91,7 +95,8 @@ export function canCapture(attacker: Piece, target: Piece): boolean {
 export function getPseudoLegalMoves(
   board: Board,
   from: Square,
-  lastMove: Move | null = null
+  lastMove: Move | null = null,
+  variantId: string = 'A'
 ): Square[] {
   const piece = board[from.row][from.col];
   if (!piece) return [];
@@ -124,8 +129,8 @@ export function getPseudoLegalMoves(
         if (fRow >= 0 && fRow < 8 && cCol >= 0 && cCol < 8) {
           const target = board[fRow][cCol];
           if (target && target.color === oppColor) {
-            // Check equal tally rule!
-            if (canCapture(piece, target)) {
+            // Check tally rule based on variant!
+            if (canCapture(piece, target, variantId)) {
               moves.push({ row: fRow, col: cCol });
             }
           }
@@ -136,7 +141,7 @@ export function getPseudoLegalMoves(
       if (lastMove && lastMove.piece.type === 'p' && Math.abs(lastMove.from.row - lastMove.to.row) === 2) {
         if (lastMove.to.row === row && Math.abs(lastMove.to.col - col) === 1) {
           const epTarget = board[lastMove.to.row][lastMove.to.col];
-          if (epTarget && epTarget.color === oppColor && canCapture(piece, epTarget)) {
+          if (epTarget && epTarget.color === oppColor && canCapture(piece, epTarget, variantId)) {
             moves.push({ row: row + dir, col: lastMove.to.col });
           }
         }
@@ -156,7 +161,7 @@ export function getPseudoLegalMoves(
           const target = board[r][c];
           if (!target) {
             moves.push({ row: r, col: c });
-          } else if (target.color === oppColor && canCapture(piece, target)) {
+          } else if (target.color === oppColor && canCapture(piece, target, variantId)) {
             moves.push({ row: r, col: c });
           }
         }
@@ -174,7 +179,7 @@ export function getPseudoLegalMoves(
           if (!target) {
             moves.push({ row: r, col: c });
           } else {
-            if (target.color === oppColor && canCapture(piece, target)) {
+            if (target.color === oppColor && canCapture(piece, target, variantId)) {
               moves.push({ row: r, col: c });
             }
             break; // Ray blocked
@@ -196,7 +201,7 @@ export function getPseudoLegalMoves(
           if (!target) {
             moves.push({ row: r, col: c });
           } else {
-            if (target.color === oppColor && canCapture(piece, target)) {
+            if (target.color === oppColor && canCapture(piece, target, variantId)) {
               moves.push({ row: r, col: c });
             }
             break; // Ray blocked
@@ -221,7 +226,7 @@ export function getPseudoLegalMoves(
           if (!target) {
             moves.push({ row: r, col: c });
           } else {
-            if (target.color === oppColor && canCapture(piece, target)) {
+            if (target.color === oppColor && canCapture(piece, target, variantId)) {
               moves.push({ row: r, col: c });
             }
             break; // Ray blocked
@@ -246,7 +251,7 @@ export function getPseudoLegalMoves(
           const target = board[r][c];
           if (!target) {
             moves.push({ row: r, col: c });
-          } else if (target.color === oppColor && canCapture(piece, target)) {
+          } else if (target.color === oppColor && canCapture(piece, target, variantId)) {
             moves.push({ row: r, col: c });
           }
         }
@@ -279,7 +284,12 @@ export function getPseudoLegalMoves(
 /**
  * Checks if the specified color's King is under attack
  */
-export function isKingInCheck(board: Board, color: PieceColor, lastMove: Move | null = null): boolean {
+export function isKingInCheck(
+  board: Board,
+  color: PieceColor,
+  lastMove: Move | null = null,
+  variantId: string = 'A'
+): boolean {
   const kingPos = findKing(board, color);
   if (!kingPos) return false;
 
@@ -289,7 +299,7 @@ export function isKingInCheck(board: Board, color: PieceColor, lastMove: Move | 
     for (let c = 0; c < 8; c++) {
       const piece = board[r][c];
       if (piece && piece.color === oppColor) {
-        const moves = getPseudoLegalMoves(board, { row: r, col: c }, lastMove);
+        const moves = getPseudoLegalMoves(board, { row: r, col: c }, lastMove, variantId);
         if (moves.some(m => m.row === kingPos.row && m.col === kingPos.col)) {
           return true;
         }
@@ -305,12 +315,13 @@ export function isKingInCheck(board: Board, color: PieceColor, lastMove: Move | 
 export function getValidMoves(
   board: Board,
   from: Square,
-  lastMove: Move | null = null
+  lastMove: Move | null = null,
+  variantId: string = 'A'
 ): Square[] {
   const piece = board[from.row][from.col];
   if (!piece) return [];
 
-  const pseudoMoves = getPseudoLegalMoves(board, from, lastMove);
+  const pseudoMoves = getPseudoLegalMoves(board, from, lastMove, variantId);
   const validMoves: Square[] = [];
 
   for (const to of pseudoMoves) {
@@ -347,7 +358,7 @@ export function getValidMoves(
       }
     }
 
-    if (!isKingInCheck(testBoard, piece.color, lastMove)) {
+    if (!isKingInCheck(testBoard, piece.color, lastMove, variantId)) {
       validMoves.push(to);
     }
   }
@@ -361,7 +372,8 @@ export function getValidMoves(
 export function getAllValidMovesForColor(
   board: Board,
   color: PieceColor,
-  lastMove: Move | null = null
+  lastMove: Move | null = null,
+  variantId: string = 'A'
 ): { from: Square; to: Square; piece: Piece }[] {
   const allMoves: { from: Square; to: Square; piece: Piece }[] = [];
 
@@ -370,7 +382,7 @@ export function getAllValidMovesForColor(
       const piece = board[r][c];
       if (piece && piece.color === color) {
         const from = { row: r, col: c };
-        const validTos = getValidMoves(board, from, lastMove);
+        const validTos = getValidMoves(board, from, lastMove, variantId);
         validTos.forEach(to => {
           allMoves.push({ from, to, piece });
         });
@@ -467,7 +479,12 @@ export function applyMove(
 /**
  * Checks if a King is physically blockaded / trapped with no legal moves
  */
-export function isKingTrapped(board: Board, kingColor: PieceColor, lastMove: Move | null = null): boolean {
+export function isKingTrapped(
+  board: Board,
+  kingColor: PieceColor,
+  lastMove: Move | null = null,
+  variantId: string = 'A'
+): boolean {
   const kingPos = findKing(board, kingColor);
   if (!kingPos) return false;
 
@@ -483,7 +500,7 @@ export function isKingTrapped(board: Board, kingColor: PieceColor, lastMove: Mov
   if (pieceCount > 1) return false; // King is not the only piece left
 
   // Check if King has zero valid moves
-  const kingMoves = getValidMoves(board, kingPos, lastMove);
+  const kingMoves = getValidMoves(board, kingPos, lastMove, variantId);
   if (kingMoves.length > 0) return false;
 
   // Check if King is surrounded or adjacent to opponent pieces
@@ -516,7 +533,8 @@ export function isKingTrapped(board: Board, kingColor: PieceColor, lastMove: Mov
 export function evaluateGameStatus(
   board: Board,
   currentTurn: PieceColor,
-  lastMove: Move | null = null
+  lastMove: Move | null = null,
+  variantId: string = 'A'
 ): { status: GameStatus; winner: PieceColor | null } {
   // 1. King captured?
   const whiteKing = findKing(board, 'w');
@@ -530,13 +548,13 @@ export function evaluateGameStatus(
   }
 
   // 2. Trapped King check?
-  if (isKingTrapped(board, currentTurn, lastMove)) {
+  if (isKingTrapped(board, currentTurn, lastMove, variantId)) {
     return { status: 'king_trapped', winner: currentTurn === 'w' ? 'b' : 'w' };
   }
 
   // 3. Valid moves check
-  const validMoves = getAllValidMovesForColor(board, currentTurn, lastMove);
-  const inCheck = isKingInCheck(board, currentTurn, lastMove);
+  const validMoves = getAllValidMovesForColor(board, currentTurn, lastMove, variantId);
+  const inCheck = isKingInCheck(board, currentTurn, lastMove, variantId);
 
   if (validMoves.length === 0) {
     if (inCheck) {

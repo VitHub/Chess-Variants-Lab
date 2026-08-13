@@ -80,6 +80,11 @@ export interface GameSettings {
   theme: ThemeId;
   showTallyOverlay: boolean;
   highlightValidMoves: boolean;
+  // Custom Piece Color Settings for High Contrast & Accessibility
+  whitePieceColor: string;
+  whitePieceStroke: string;
+  blackPieceColor: string;
+  blackPieceStroke: string;
 }
 
 export interface VariantInfo {

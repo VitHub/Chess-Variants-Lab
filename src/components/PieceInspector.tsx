@@ -9,6 +9,11 @@ interface PieceInspectorProps {
   inspectedSquare: Square | null;
   hoveredSquare: Square | null;
   selectedSquare: Square | null;
+  whitePieceColor?: string;
+  whitePieceStroke?: string;
+  blackPieceColor?: string;
+  blackPieceStroke?: string;
+  variantId?: string;
 }
 
 export const PieceInspector: React.FC<PieceInspectorProps> = ({
@@ -16,6 +21,11 @@ export const PieceInspector: React.FC<PieceInspectorProps> = ({
   inspectedSquare,
   hoveredSquare,
   selectedSquare,
+  whitePieceColor,
+  whitePieceStroke,
+  blackPieceColor,
+  blackPieceStroke,
+  variantId = 'A',
 }) => {
   // Determine target square to inspect (hovered > inspected > selected)
   const targetSq = hoveredSquare || inspectedSquare || selectedSquare;
@@ -33,7 +43,7 @@ export const PieceInspector: React.FC<PieceInspectorProps> = ({
     }
   };
 
-  const validDestinations = targetSq && piece ? getValidMoves(board, targetSq) : [];
+  const validDestinations = targetSq && piece ? getValidMoves(board, targetSq, null, variantId) : [];
 
   return (
     <div className="rounded-xl border border-zinc-800 bg-zinc-900/90 p-4 shadow-xl backdrop-blur-md">
@@ -56,7 +66,15 @@ export const PieceInspector: React.FC<PieceInspectorProps> = ({
           {/* Piece Header */}
           <div className="flex items-center gap-3 rounded-lg bg-zinc-950 p-3 border border-zinc-800">
             <div className="flex h-12 w-12 items-center justify-center rounded-lg bg-zinc-900 border border-zinc-800">
-              <ChessPiece type={piece.type} color={piece.color} className="h-9 w-9" />
+              <ChessPiece
+                type={piece.type}
+                color={piece.color}
+                className="h-9 w-9"
+                customWhiteColor={whitePieceColor}
+                customWhiteStroke={whitePieceStroke}
+                customBlackColor={blackPieceColor}
+                customBlackStroke={blackPieceStroke}
+              />
             </div>
             <div>
               <div className="flex items-center gap-2">
@@ -83,7 +101,11 @@ export const PieceInspector: React.FC<PieceInspectorProps> = ({
             <div className="mt-2 flex items-center gap-1.5 text-[10px] text-amber-300">
               <Crosshair className="h-3 w-3 text-amber-400" />
               <span>
-                Can <strong>ONLY capture</strong> opponent pieces with <strong>Tally = {piece.captureTally}</strong>
+                {variantId === 'B' ? (
+                  <>Can capture opponent pieces with <strong>Tally ≤ {piece.captureTally}</strong></>
+                ) : (
+                  <>Can <strong>ONLY capture</strong> opponent pieces with <strong>Tally = {piece.captureTally}</strong></>
+                )}
               </span>
             </div>
           </div>

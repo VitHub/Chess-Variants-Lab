@@ -5,15 +5,31 @@ interface ChessPieceProps {
   type: PieceType;
   color: PieceColor;
   className?: string;
+  customWhiteColor?: string;
+  customWhiteStroke?: string;
+  customBlackColor?: string;
+  customBlackStroke?: string;
 }
 
-export const ChessPiece: React.FC<ChessPieceProps> = ({ type, color, className = 'w-9 h-9' }) => {
+export const ChessPiece: React.FC<ChessPieceProps> = ({
+  type,
+  color,
+  className = 'w-9 h-9',
+  customWhiteColor,
+  customWhiteStroke,
+  customBlackColor,
+  customBlackStroke,
+}) => {
   const isWhite = color === 'w';
 
-  // Stylized Vector Staunton Icons
-  const fill = isWhite ? '#FFFFFF' : '#121212';
-  const stroke = isWhite ? '#111111' : '#FFFFFF';
-  const accentLine = isWhite ? '#000000' : '#E5E5E5';
+  // Custom or Default Vector Staunton Piece Colors
+  const fill = isWhite
+    ? customWhiteColor || '#FFFFFF'
+    : customBlackColor || '#121212';
+  const stroke = isWhite
+    ? customWhiteStroke || '#111111'
+    : customBlackStroke || '#FFFFFF';
+  const accentLine = isWhite ? customWhiteStroke || '#000000' : customBlackStroke || '#E5E5E5';
 
   return (
     <div className={`relative flex items-center justify-center ${className}`}>

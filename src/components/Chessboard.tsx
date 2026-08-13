@@ -14,6 +14,11 @@ interface ChessboardProps {
   onSquareHover: (sq: Square | null) => void;
   isInteractive: boolean;
   captureEffectPos: { row: number; col: number } | null;
+  whitePieceColor?: string;
+  whitePieceStroke?: string;
+  blackPieceColor?: string;
+  blackPieceStroke?: string;
+  variantId?: string;
 }
 
 export const Chessboard: React.FC<ChessboardProps> = ({
@@ -25,11 +30,16 @@ export const Chessboard: React.FC<ChessboardProps> = ({
   onSquareHover,
   isInteractive,
   captureEffectPos,
+  whitePieceColor,
+  whitePieceStroke,
+  blackPieceColor,
+  blackPieceStroke,
+  variantId = 'A',
 }) => {
   const [selectedSquare, setSelectedSquare] = useState<Square | null>(null);
 
   const validMoves: Square[] = selectedSquare
-    ? getValidMoves(board, selectedSquare, lastMove)
+    ? getValidMoves(board, selectedSquare, lastMove, variantId)
     : [];
 
   const handleSquareClick = (row: number, col: number) => {
@@ -130,7 +140,14 @@ export const Chessboard: React.FC<ChessboardProps> = ({
                 {/* Piece Rendering */}
                 {piece && (
                   <div className="relative z-0 h-full w-full p-1.5 flex items-center justify-center">
-                    <ChessPiece type={piece.type} color={piece.color} />
+                    <ChessPiece
+                      type={piece.type}
+                      color={piece.color}
+                      customWhiteColor={whitePieceColor}
+                      customWhiteStroke={whitePieceStroke}
+                      customBlackColor={blackPieceColor}
+                      customBlackStroke={blackPieceStroke}
+                    />
                   </div>
                 )}
 

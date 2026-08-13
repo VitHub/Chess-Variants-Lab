@@ -17,6 +17,10 @@ export const DEFAULT_SETTINGS: GameSettings = {
   theme: 'cyber',
   showTallyOverlay: true,
   highlightValidMoves: true,
+  whitePieceColor: '#FFFFFF',
+  whitePieceStroke: '#111111',
+  blackPieceColor: '#121212',
+  blackPieceStroke: '#FFFFFF',
 };
 
 export function loadSettings(): GameSettings {

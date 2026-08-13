@@ -5,11 +5,19 @@ import { ChessPiece } from './ChessPiece';
 interface CapturedPiecesProps {
   capturedWhite: Piece[];
   capturedBlack: Piece[];
+  whitePieceColor?: string;
+  whitePieceStroke?: string;
+  blackPieceColor?: string;
+  blackPieceStroke?: string;
 }
 
 export const CapturedPieces: React.FC<CapturedPiecesProps> = ({
   capturedWhite,
   capturedBlack,
+  whitePieceColor,
+  whitePieceStroke,
+  blackPieceColor,
+  blackPieceStroke,
 }) => {
   return (
     <div className="grid grid-cols-2 gap-3 rounded-xl border border-zinc-800 bg-zinc-900/90 p-3 backdrop-blur-md">
@@ -23,7 +31,15 @@ export const CapturedPieces: React.FC<CapturedPiecesProps> = ({
           {capturedWhite.length > 0 ? (
             capturedWhite.map((p, i) => (
               <div key={i} className="relative flex h-6 w-6 items-center justify-center rounded bg-zinc-900">
-                <ChessPiece type={p.type} color={p.color} className="h-5 w-5" />
+                <ChessPiece
+                  type={p.type}
+                  color={p.color}
+                  className="h-5 w-5"
+                  customWhiteColor={whitePieceColor}
+                  customWhiteStroke={whitePieceStroke}
+                  customBlackColor={blackPieceColor}
+                  customBlackStroke={blackPieceStroke}
+                />
                 {p.captureTally > 0 && (
                   <span className="absolute -bottom-1 -right-1 flex h-3.5 min-w-[14px] items-center justify-center rounded bg-amber-500 font-mono text-[9px] font-extrabold text-zinc-950">
                     {p.captureTally}
@@ -47,7 +63,15 @@ export const CapturedPieces: React.FC<CapturedPiecesProps> = ({
           {capturedBlack.length > 0 ? (
             capturedBlack.map((p, i) => (
               <div key={i} className="relative flex h-6 w-6 items-center justify-center rounded bg-zinc-900">
-                <ChessPiece type={p.type} color={p.color} className="h-5 w-5" />
+                <ChessPiece
+                  type={p.type}
+                  color={p.color}
+                  className="h-5 w-5"
+                  customWhiteColor={whitePieceColor}
+                  customWhiteStroke={whitePieceStroke}
+                  customBlackColor={blackPieceColor}
+                  customBlackStroke={blackPieceStroke}
+                />
                 {p.captureTally > 0 && (
                   <span className="absolute -bottom-1 -right-1 flex h-3.5 min-w-[14px] items-center justify-center rounded bg-amber-500 font-mono text-[9px] font-extrabold text-zinc-950">
                     {p.captureTally}

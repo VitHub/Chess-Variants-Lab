@@ -16,11 +16,15 @@ export const VariantMenu: React.FC<VariantMenuProps> = ({
   // Generate A through Z variants
   const variants = Array.from({ length: 26 }, (_, i) => {
     const letter = String.fromCharCode(65 + i);
-    const isActive = letter === 'A';
+    const isActive = letter === 'A' || letter === 'B';
+    let subtitle = 'Reserved Variant';
+    if (letter === 'A') subtitle = 'Equal Tally Capture';
+    if (letter === 'B') subtitle = 'Tally Hierarchy (≤ Tally)';
+
     return {
       id: letter,
       name: `Variant ${letter}`,
-      subtitle: isActive ? 'Tally Capture' : 'Reserved Variant',
+      subtitle,
       active: isActive,
     };
   });
@@ -100,7 +104,7 @@ export const VariantMenu: React.FC<VariantMenuProps> = ({
           <div className="flex items-center gap-2">
             <Award className="h-4 w-4 text-amber-400" />
             <h3 className="text-xs font-bold text-zinc-100">
-              Variant A: Tally Capture Rules
+              {selectedVariant === 'B' ? 'Variant B: Hierarchy Tally Rules' : 'Variant A: Tally Capture Rules'}
             </h3>
           </div>
           <button
@@ -126,9 +130,15 @@ export const VariantMenu: React.FC<VariantMenuProps> = ({
               <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-amber-500/20 text-[10px] font-bold text-amber-400">
                 2
               </span>
-              <p>
-                <strong className="text-amber-300">Equal Tally Restriction:</strong> A piece can <u className="underline decoration-amber-500">ONLY capture</u> opponent pieces with an <strong>EQUAL capture tally</strong> (e.g. Tally 0 captures Tally 0).
-              </p>
+              {selectedVariant === 'B' ? (
+                <p>
+                  <strong className="text-amber-300">Hierarchy Capture Rule:</strong> A piece may capture any opponent piece with a tally count <u className="underline decoration-amber-500">LESS THAN OR EQUAL to</u> its own tally (<strong>Attacker Tally ≥ Target Tally</strong>). It cannot threaten pieces with higher tallies.
+                </p>
+              ) : (
+                <p>
+                  <strong className="text-amber-300">Equal Tally Restriction:</strong> A piece can <u className="underline decoration-amber-500">ONLY capture</u> opponent pieces with an <strong>EQUAL capture tally</strong> (e.g. Tally 0 captures Tally 0).
+                </p>
+              )}
             </div>
 
             <div className="flex items-start gap-2 rounded-lg bg-zinc-950/60 p-2 border border-zinc-800/80">
@@ -136,7 +146,7 @@ export const VariantMenu: React.FC<VariantMenuProps> = ({
                 3
               </span>
               <p>
-                <strong className="text-amber-300">Winning Conditions:</strong> Capture opponent King (requires equal tally) OR <ShieldAlert className="inline h-3 w-3 text-red-400" /> <strong>Trapped King</strong> (King is sole surviving piece and physically blockaded with zero legal moves).
+                <strong className="text-amber-300">Winning Conditions:</strong> Capture opponent King OR <ShieldAlert className="inline h-3 w-3 text-red-400" /> <strong>Trapped King</strong> (King is sole surviving piece and physically blockaded with zero legal moves).
               </p>
             </div>
           </div>

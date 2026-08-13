@@ -137,7 +137,8 @@ export default function App() {
       const { status, winner: gameWinner } = evaluateGameStatus(
         nextBoard,
         nextTurn,
-        moveRecord
+        moveRecord,
+        selectedVariant
       );
 
       setBoard(nextBoard);
@@ -195,7 +196,7 @@ export default function App() {
 
     const timer = setTimeout(() => {
       try {
-        const bestMove = findBestMove(board, currentTurn, settings.aiDifficulty);
+        const bestMove = findBestMove(board, currentTurn, settings.aiDifficulty, selectedVariant);
         if (bestMove) {
           handleExecuteMove(bestMove.from, bestMove.to);
         }
@@ -251,6 +252,13 @@ export default function App() {
     setWinner(null);
     setCurrentMoveIndex(-1);
     setIsPlayingBack(false);
+  };
+
+  // Select variant handler
+  const handleSelectVariant = (variantId: string) => {
+    if (variantId === selectedVariant) return;
+    setSelectedVariant(variantId);
+    handleResetGame();
   };
 
   // Snapshots Management
@@ -336,7 +344,7 @@ export default function App() {
           <div className="lg:col-span-3 flex flex-col gap-4 order-2 lg:order-1">
             <VariantMenu
               selectedVariant={selectedVariant}
-              onSelectVariant={setSelectedVariant}
+              onSelectVariant={handleSelectVariant}
             />
 
             <PieceInspector
@@ -344,6 +352,11 @@ export default function App() {
               inspectedSquare={inspectedSquare}
               hoveredSquare={hoveredSquare}
               selectedSquare={inspectedSquare}
+              whitePieceColor={settings.whitePieceColor}
+              whitePieceStroke={settings.whitePieceStroke}
+              blackPieceColor={settings.blackPieceColor}
+              blackPieceStroke={settings.blackPieceStroke}
+              variantId={selectedVariant}
             />
           </div>
 
@@ -398,6 +411,11 @@ export default function App() {
               onSquareHover={setHoveredSquare}
               isInteractive={isHumanTurn && !isAiThinking && currentMoveIndex === -1}
               captureEffectPos={captureEffectPos}
+              whitePieceColor={settings.whitePieceColor}
+              whitePieceStroke={settings.whitePieceStroke}
+              blackPieceColor={settings.blackPieceColor}
+              blackPieceStroke={settings.blackPieceStroke}
+              variantId={selectedVariant}
             />
 
             {/* Captured Pieces Tray */}
@@ -405,6 +423,10 @@ export default function App() {
               <CapturedPieces
                 capturedWhite={capturedWhite}
                 capturedBlack={capturedBlack}
+                whitePieceColor={settings.whitePieceColor}
+                whitePieceStroke={settings.whitePieceStroke}
+                blackPieceColor={settings.blackPieceColor}
+                blackPieceStroke={settings.blackPieceStroke}
               />
             </div>
           </div>
@@ -438,7 +460,9 @@ export default function App() {
                 <span>Zero-Memory Backtracking Engine</span>
               </div>
               <p>
-                Variant A equal-tally rules evaluate move chains in-place. Capture enemy King or blockade enemy King to claim victory!
+                {selectedVariant === 'B'
+                  ? 'Variant B hierarchy rules (Tally ≤ Attacker Tally) evaluate move chains in-place. Capture enemy King or blockade enemy King to claim victory!'
+                  : 'Variant A equal-tally rules evaluate move chains in-place. Capture enemy King or blockade enemy King to claim victory!'}
               </p>
             </div>
           </div>

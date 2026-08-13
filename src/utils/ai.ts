@@ -78,7 +78,11 @@ interface AIMove {
 /**
  * Zero-memory fast generator for pseudo-legal/legal moves during AI search
  */
-function getFastMoves(board: Board, color: PieceColor): { from: Square; to: Square; isKingCapture: boolean }[] {
+function getFastMoves(
+  board: Board,
+  color: PieceColor,
+  variantId: string = 'A'
+): { from: Square; to: Square; isKingCapture: boolean }[] {
   const moves: { from: Square; to: Square; isKingCapture: boolean }[] = [];
   const oppColor: PieceColor = color === 'w' ? 'b' : 'w';
 
@@ -90,7 +94,7 @@ function getFastMoves(board: Board, color: PieceColor): { from: Square; to: Squa
       const from = { row: r, col: c };
 
       // Pseudo move destinations
-      const targets = getFastTargetsForPiece(board, from, piece);
+      const targets = getFastTargetsForPiece(board, from, piece, variantId);
       for (const to of targets) {
         const targetPiece = board[to.row][to.col];
         const isKingCapture = targetPiece !== null && targetPiece.type === 'k' && targetPiece.color === oppColor;
@@ -114,7 +118,12 @@ function getFastMoves(board: Board, color: PieceColor): { from: Square; to: Squa
   return moves;
 }
 
-function getFastTargetsForPiece(board: Board, from: Square, piece: Piece): Square[] {
+function getFastTargetsForPiece(
+  board: Board,
+  from: Square,
+  piece: Piece,
+  variantId: string = 'A'
+): Square[] {
   const { row, col } = from;
   const targets: Square[] = [];
   const color = piece.color;
@@ -138,7 +147,7 @@ function getFastTargetsForPiece(board: Board, from: Square, piece: Piece): Squar
         const cCol = col + dc;
         if (fRow >= 0 && fRow < 8 && cCol >= 0 && cCol < 8) {
           const target = board[fRow][cCol];
-          if (target && target.color === oppColor && canCapture(piece, target)) {
+          if (target && target.color === oppColor && canCapture(piece, target, variantId)) {
             targets.push({ row: fRow, col: cCol });
           }
         }
@@ -155,7 +164,7 @@ function getFastTargetsForPiece(board: Board, from: Square, piece: Piece): Squar
         const c = col + dc;
         if (r >= 0 && r < 8 && c >= 0 && c < 8) {
           const target = board[r][c];
-          if (!target || (target.color === oppColor && canCapture(piece, target))) {
+          if (!target || (target.color === oppColor && canCapture(piece, target, variantId))) {
             targets.push({ row: r, col: c });
           }
         }
@@ -179,7 +188,7 @@ function getFastTargetsForPiece(board: Board, from: Square, piece: Piece): Squar
           if (!target) {
             targets.push({ row: r, col: c });
           } else {
-            if (target.color === oppColor && canCapture(piece, target)) {
+            if (target.color === oppColor && canCapture(piece, target, variantId)) {
               targets.push({ row: r, col: c });
             }
             break;
@@ -201,7 +210,7 @@ function getFastTargetsForPiece(board: Board, from: Square, piece: Piece): Squar
         const c = col + dc;
         if (r >= 0 && r < 8 && c >= 0 && c < 8) {
           const target = board[r][c];
-          if (!target || (target.color === oppColor && canCapture(piece, target))) {
+          if (!target || (target.color === oppColor && canCapture(piece, target, variantId))) {
             targets.push({ row: r, col: c });
           }
         }
@@ -222,18 +231,19 @@ function minimax(
   alpha: number,
   beta: number,
   isMaximizing: boolean,
-  aiColor: PieceColor
+  aiColor: PieceColor,
+  variantId: string = 'A'
 ): number {
   if (depth === 0) {
     return evaluateBoard(board, aiColor);
   }
 
   const currentColor: PieceColor = isMaximizing ? aiColor : (aiColor === 'w' ? 'b' : 'w');
-  const moves = getFastMoves(board, currentColor);
+  const moves = getFastMoves(board, currentColor, variantId);
 
   if (moves.length === 0) {
     // No legal moves
-    if (isKingInCheck(board, currentColor)) {
+    if (isKingInCheck(board, currentColor, null, variantId)) {
       return isMaximizing ? -100000 - depth : 100000 + depth;
     }
     return 0; // Stalemate
@@ -256,7 +266,7 @@ function minimax(
       };
       board[move.from.row][move.from.col] = null;
 
-      const evalVal = minimax(board, depth - 1, alpha, beta, false, aiColor);
+      const evalVal = minimax(board, depth - 1, alpha, beta, false, aiColor, variantId);
 
       // Backtrack
       board[move.from.row][move.from.col] = movingPiece;
@@ -282,7 +292,7 @@ function minimax(
       };
       board[move.from.row][move.from.col] = null;
 
-      const evalVal = minimax(board, depth - 1, alpha, beta, true, aiColor);
+      const evalVal = minimax(board, depth - 1, alpha, beta, true, aiColor, variantId);
 
       // Backtrack
       board[move.from.row][move.from.col] = movingPiece;
@@ -302,9 +312,10 @@ function minimax(
 export function findBestMove(
   board: Board,
   aiColor: PieceColor,
-  difficulty: 'easy' | 'medium' | 'hard'
+  difficulty: 'easy' | 'medium' | 'hard',
+  variantId: string = 'A'
 ): { from: Square; to: Square } | null {
-  const moves = getFastMoves(board, aiColor);
+  const moves = getFastMoves(board, aiColor, variantId);
   if (moves.length === 0) return null;
 
   // 1. Check instant win King captures
@@ -342,7 +353,7 @@ export function findBestMove(
     };
     board[move.from.row][move.from.col] = null;
 
-    const score = minimax(board, maxDepth - 1, -Infinity, Infinity, false, aiColor);
+    const score = minimax(board, maxDepth - 1, -Infinity, Infinity, false, aiColor, variantId);
 
     // Backtrack
     board[move.from.row][move.from.col] = movingPiece;
