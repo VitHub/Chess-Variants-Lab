@@ -134,11 +134,11 @@ export const Chessboard: React.FC<ChessboardProps> = ({
                   </div>
                 )}
 
-                {/* IMPORTANT: Bottom Right Tiny High-Contrast Numeric Tally Badge */}
+                {/* IMPORTANT: Bottom Right Numeric Tally Badge (Larger Font) */}
                 {piece && (
-                  <div className="absolute bottom-1 right-1 z-20 flex items-center justify-center">
+                  <div className="absolute bottom-0.5 right-0.5 z-20 flex items-center justify-center">
                     <span
-                      className="flex h-4 min-w-[16px] items-center justify-center rounded bg-zinc-950/90 px-1 font-mono text-[10px] font-extrabold shadow-md border border-amber-500/40"
+                      className="flex h-5 min-w-[20px] items-center justify-center rounded bg-zinc-950/90 px-1.5 font-mono text-xs sm:text-sm font-black shadow-md border border-red-500/50"
                       style={{ color: theme.tallyColor }}
                       title={`Internal Capture Tally: ${piece.captureTally}`}
                     >
