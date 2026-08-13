@@ -1,0 +1,16 @@
+{
+  "short_name": "ChessVariants",
+  "name": "Chess Variants Lab - Tally Capture",
+  "icons": [
+    {
+      "src": "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='20' fill='%231a1a1a'/><text x='50' y='65' font-size='50' text-anchor='middle' fill='%23ffd700'>â™”</text></svg>",
+      "sizes": "192x192 512x512",
+      "type": "image/svg+xml"
+    }
+  ],
+  "start_url": "/",
+  "background_color": "#121212",
+  "theme_color": "#121212",
+  "display": "standalone",
+  "description": "Interactive Chess Variant Engine with Tally Capture rules, AI opponent, offline persistence, and position snapshots."
+}

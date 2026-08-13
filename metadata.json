@@ -1,0 +1,6 @@
+{
+  "name": "Chess Variants Lab",
+  "description": "An interactive chess variant engine featuring Variant A (Tally Capture Chess), customizable game modes, move recording/playback, position snapshots, synthesised Web Audio effects, and offline persistence.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
