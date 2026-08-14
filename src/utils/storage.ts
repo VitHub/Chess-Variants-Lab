@@ -46,6 +46,7 @@ export function saveSettings(settings: GameSettings): void {
 
 export interface StoredGameState {
   board: Board;
+  board2?: Board;
   turn: PieceColor;
   moveHistory: Move[];
   variantId: string;

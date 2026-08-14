@@ -38,6 +38,9 @@ export interface Move {
   to: Square;
   piece: Piece;
   capturedPiece: Piece | null;
+  teleportedPiece?: Piece | null;
+  isPermanentCapture?: boolean;
+  boardIndex?: 0 | 1; // 0 = Left Board (Realm 1), 1 = Right Board (Realm 2)
   isCapture: boolean;
   tallyBefore: number;
   tallyAfter: number;
@@ -45,6 +48,7 @@ export interface Move {
   timestamp: number;
   comboCount: number;
   boardState: Board;
+  board2State?: Board;
 }
 
 export interface PositionSnapshot {
@@ -54,6 +58,7 @@ export interface PositionSnapshot {
   turn: PieceColor;
   turnCount: number;
   board: Board;
+  board2?: Board;
   moveHistory: Move[];
   capturedWhite: Piece[];
   capturedBlack: Piece[];

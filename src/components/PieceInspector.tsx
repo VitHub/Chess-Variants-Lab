@@ -88,26 +88,47 @@ export const PieceInspector: React.FC<PieceInspectorProps> = ({
             </div>
           </div>
 
-          {/* Capture Tally Stat Card */}
+          {/* Capture Tally / Rule Stat Card */}
           <div className="rounded-lg border border-amber-500/30 bg-gradient-to-br from-amber-500/10 to-amber-600/5 p-3">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-zinc-300">
-                Internal Capture Tally
-              </span>
-              <span className="flex h-7 min-w-[28px] items-center justify-center rounded-md bg-amber-500 px-2 font-mono text-xs font-extrabold text-zinc-950 shadow-md shadow-amber-500/20">
-                {piece.captureTally}
-              </span>
-            </div>
-            <div className="mt-2 flex items-center gap-1.5 text-[10px] text-amber-300">
-              <Crosshair className="h-3 w-3 text-amber-400" />
-              <span>
-                {variantId === 'B' ? (
-                  <>Can capture opponent pieces with <strong>Tally ≤ {piece.captureTally}</strong></>
-                ) : (
-                  <>Can <strong>ONLY capture</strong> opponent pieces with <strong>Tally = {piece.captureTally}</strong></>
-                )}
-              </span>
-            </div>
+            {variantId === 'C' ? (
+              <div>
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold text-cyan-300">
+                    Teleport Capture Mechanics
+                  </span>
+                  <span className="flex h-6 items-center justify-center rounded bg-cyan-500/20 px-2 font-mono text-[10px] font-extrabold text-cyan-300 border border-cyan-500/30">
+                    Dual Realm
+                  </span>
+                </div>
+                <div className="mt-2 flex items-center gap-1.5 text-[10px] text-zinc-300">
+                  <Crosshair className="h-3.5 w-3.5 text-cyan-400 shrink-0" />
+                  <span>
+                    Taking any piece <strong className="text-cyan-300">teleports it to the other board</strong> if empty, or <strong className="text-red-400">permanently eliminates it</strong> if occupied!
+                  </span>
+                </div>
+              </div>
+            ) : (
+              <div>
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold text-zinc-300">
+                    Internal Capture Tally
+                  </span>
+                  <span className="flex h-7 min-w-[28px] items-center justify-center rounded-md bg-amber-500 px-2 font-mono text-xs font-extrabold text-zinc-950 shadow-md shadow-amber-500/20">
+                    {piece.captureTally}
+                  </span>
+                </div>
+                <div className="mt-2 flex items-center gap-1.5 text-[10px] text-amber-300">
+                  <Crosshair className="h-3 w-3 text-amber-400" />
+                  <span>
+                    {variantId === 'B' ? (
+                      <>Can capture opponent pieces with <strong>Tally ≤ {piece.captureTally}</strong></>
+                    ) : (
+                      <>Can <strong>ONLY capture</strong> opponent pieces with <strong>Tally = {piece.captureTally}</strong></>
+                    )}
+                  </span>
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Valid Move Targets */}

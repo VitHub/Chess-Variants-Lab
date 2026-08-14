@@ -316,4 +316,48 @@ export class SoundEngine {
     osc.start(now);
     osc.stop(now + 0.06);
   }
+
+  // Teleport Portal Sound Effect
+  public static playTeleport() {
+    if (!this.enabled) return;
+    const ctx = getAudioContext();
+    if (!ctx) return;
+
+    const now = ctx.currentTime;
+    const masterGain = ctx.createGain();
+    masterGain.gain.setValueAtTime(this.volume, now);
+    masterGain.connect(ctx.destination);
+
+    // Twin frequency sweep
+    [320, 480].forEach((baseFreq, i) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+
+      osc.type = i === 0 ? 'sine' : 'triangle';
+      osc.frequency.setValueAtTime(baseFreq, now);
+      osc.frequency.exponentialRampToValueAtTime(baseFreq * 2.8, now + 0.28);
+
+      gain.gain.setValueAtTime(0.2, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+
+      osc.connect(gain);
+      gain.connect(masterGain);
+      osc.start(now);
+      osc.stop(now + 0.3);
+    });
+
+    // High shimmer sparkle
+    const shimmer = ctx.createOscillator();
+    const shimmerGain = ctx.createGain();
+    shimmer.type = 'sine';
+    shimmer.frequency.setValueAtTime(1200, now + 0.08);
+    shimmer.frequency.exponentialRampToValueAtTime(2400, now + 0.25);
+    shimmerGain.gain.setValueAtTime(0.15, now + 0.08);
+    shimmerGain.gain.exponentialRampToValueAtTime(0.001, now + 0.32);
+
+    shimmer.connect(shimmerGain);
+    shimmerGain.connect(masterGain);
+    shimmer.start(now + 0.08);
+    shimmer.stop(now + 0.32);
+  }
 }

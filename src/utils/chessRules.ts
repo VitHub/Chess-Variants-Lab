@@ -1,5 +1,9 @@
 import { Board, GameStatus, Move, Piece, PieceColor, PieceType, Square } from '../types';
 
+export function createEmptyBoard(): Board {
+  return Array(8).fill(null).map(() => Array(8).fill(null));
+}
+
 export function createInitialBoard(): Board {
   const board: Board = Array(8).fill(null).map(() => Array(8).fill(null));
 
@@ -80,9 +84,13 @@ export function findKing(board: Board, color: PieceColor): Square | null {
  * Core Variant Rule:
  * - Variant A: A piece can ONLY capture an opponent piece if both pieces have EQUAL capture tallies!
  * - Variant B: A piece can capture any opponent piece with a tally count LESS THAN OR EQUAL to its own tally (attacker.captureTally >= target.captureTally).
+ * - Variant C: Teleport Chess! Normal piece capture permissions.
  */
 export function canCapture(attacker: Piece, target: Piece, variantId: string = 'A'): boolean {
   if (attacker.color === target.color) return false;
+  if (variantId === 'C') {
+    return true;
+  }
   if (variantId === 'B') {
     return attacker.captureTally >= target.captureTally;
   }
@@ -322,6 +330,12 @@ export function getValidMoves(
   if (!piece) return [];
 
   const pseudoMoves = getPseudoLegalMoves(board, from, lastMove, variantId);
+
+  // In Variant C (Teleport Chess), pieces move freely across boards; captures and king captures are resolved via teleport or elimination
+  if (variantId === 'C') {
+    return pseudoMoves;
+  }
+
   const validMoves: Square[] = [];
 
   for (const to of pseudoMoves) {
@@ -474,6 +488,217 @@ export function applyMove(
   };
 
   return { nextBoard, moveRecord, capturedPiece };
+}
+
+export interface TeleportMoveResult {
+  nextBoardCurrent: Board;
+  nextBoardAlt: Board;
+  moveRecord: Move;
+  capturedPiece: Piece | null;
+  teleportedPiece: Piece | null;
+  isPermanentCapture: boolean;
+  isGameOver: boolean;
+  winner: PieceColor | null;
+  teleportTargetSquare?: Square;
+}
+
+/**
+ * Applies a move in Variant C (Teleport Chess)
+ * Captured piece teleports to corresponding square on alternate board if empty;
+ * If alternate square is occupied, the piece is permanently eliminated.
+ */
+export function applyTeleportMove(
+  boardCurrent: Board,
+  boardAlt: Board,
+  from: Square,
+  to: Square,
+  boardIndex: 0 | 1 = 0,
+  comboCounter: number = 1
+): TeleportMoveResult {
+  const nextBoardCurrent = copyBoard(boardCurrent);
+  const nextBoardAlt = copyBoard(boardAlt);
+
+  const piece = nextBoardCurrent[from.row][from.col]!;
+  const targetPiece = nextBoardCurrent[to.row][to.col];
+
+  let capturedPiece: Piece | null = null;
+  let teleportedPiece: Piece | null = null;
+  let isPermanentCapture = false;
+  let isGameOver = false;
+  let winner: PieceColor | null = null;
+  let teleportTargetSquare: Square | undefined;
+
+  const isCapture = !!targetPiece;
+  const tallyBefore = piece.captureTally;
+  const tallyAfter = isCapture ? tallyBefore + 1 : tallyBefore;
+
+  const files = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
+  const altBoardLabel = boardIndex === 0 ? 'B2' : 'B1';
+  const currBoardLabel = boardIndex === 0 ? 'B1' : 'B2';
+
+  if (targetPiece) {
+    teleportTargetSquare = { row: to.row, col: to.col };
+    // Check corresponding square on alternate board
+    const altSquareContent = nextBoardAlt[to.row][to.col];
+
+    if (altSquareContent === null) {
+      // EMPTY: Teleports to alternate board!
+      let teleported: Piece = {
+        ...targetPiece,
+        hasMoved: true,
+      };
+
+      // Pawn promotion upon teleporting to back rank
+      if (
+        teleported.type === 'p' &&
+        ((teleported.color === 'w' && to.row === 0) ||
+          (teleported.color === 'b' && to.row === 7))
+      ) {
+        teleported.type = 'q';
+      }
+
+      nextBoardAlt[to.row][to.col] = teleported;
+      teleportedPiece = teleported;
+      isPermanentCapture = false;
+    } else {
+      // OCCUPIED: Cannot teleport -> permanently captured & removed!
+      isPermanentCapture = true;
+      capturedPiece = targetPiece;
+      teleportedPiece = null;
+
+      // If King permanently eliminated
+      if (targetPiece.type === 'k') {
+        isGameOver = true;
+        winner = piece.color;
+      }
+    }
+  }
+
+  // Move piece on current board
+  let updatedPiece: Piece = {
+    ...piece,
+    captureTally: tallyAfter,
+    hasMoved: true,
+  };
+
+  // Pawn promotion on current board
+  if (
+    piece.type === 'p' &&
+    ((piece.color === 'w' && to.row === 0) ||
+      (piece.color === 'b' && to.row === 7))
+  ) {
+    updatedPiece.type = 'q';
+  }
+
+  nextBoardCurrent[to.row][to.col] = updatedPiece;
+  nextBoardCurrent[from.row][from.col] = null;
+
+  // Castling
+  if (piece.type === 'k' && Math.abs(from.col - to.col) === 2) {
+    if (to.col === 6) {
+      // Kingside
+      const rook = nextBoardCurrent[from.row][7];
+      if (rook) {
+        nextBoardCurrent[from.row][5] = { ...rook, hasMoved: true };
+        nextBoardCurrent[from.row][7] = null;
+      }
+    } else if (to.col === 2) {
+      // Queenside
+      const rook = nextBoardCurrent[from.row][0];
+      if (rook) {
+        nextBoardCurrent[from.row][3] = { ...rook, hasMoved: true };
+        nextBoardCurrent[from.row][0] = null;
+      }
+    }
+  }
+
+  // Notation
+  const pieceSymbol = piece.type === 'p' ? '' : piece.type.toUpperCase();
+  const captureSymbol = isCapture ? 'x' : '';
+  const targetSq = `${files[to.col]}${8 - to.row}`;
+  let actionSuffix = '';
+  if (teleportedPiece) {
+    actionSuffix = ` ⚡(${altBoardLabel}:${targetSq})`;
+  } else if (isPermanentCapture) {
+    actionSuffix = ` 💥(Captured)`;
+  }
+
+  const notation = `[${currBoardLabel}] ${pieceSymbol}${
+    isCapture && piece.type === 'p' ? files[from.col] : ''
+  }${captureSymbol}${targetSq}${actionSuffix}`;
+
+  const moveRecord: Move = {
+    id: `move-${Date.now()}-${Math.random().toString(36).substr(2, 4)}`,
+    from,
+    to,
+    piece,
+    capturedPiece: isPermanentCapture ? targetPiece : null,
+    teleportedPiece,
+    isPermanentCapture,
+    boardIndex,
+    isCapture,
+    tallyBefore,
+    tallyAfter,
+    notation,
+    timestamp: Date.now(),
+    comboCount: isCapture ? comboCounter : 0,
+    boardState: copyBoard(boardIndex === 0 ? nextBoardCurrent : nextBoardAlt),
+    board2State: copyBoard(boardIndex === 0 ? nextBoardAlt : nextBoardCurrent),
+  };
+
+  return {
+    nextBoardCurrent,
+    nextBoardAlt,
+    moveRecord,
+    capturedPiece: isPermanentCapture ? targetPiece : null,
+    teleportedPiece,
+    isPermanentCapture,
+    isGameOver,
+    winner,
+    teleportTargetSquare,
+  };
+}
+
+/**
+ * Counts kings of a given color across both boards
+ */
+export function countKingsAcrossBoards(board1: Board, board2: Board, color: PieceColor): number {
+  let count = 0;
+  for (let r = 0; r < 8; r++) {
+    for (let c = 0; c < 8; c++) {
+      if (board1[r][c]?.type === 'k' && board1[r][c]?.color === color) count++;
+      if (board2[r][c]?.type === 'k' && board2[r][c]?.color === color) count++;
+    }
+  }
+  return count;
+}
+
+/**
+ * Evaluates game status for Variant C (Teleport Chess across two boards)
+ */
+export function evaluateGameStatusTeleport(
+  board1: Board,
+  board2: Board,
+  currentTurn: PieceColor
+): { status: GameStatus; winner: PieceColor | null } {
+  const whiteKings = countKingsAcrossBoards(board1, board2, 'w');
+  const blackKings = countKingsAcrossBoards(board1, board2, 'b');
+
+  if (whiteKings === 0) {
+    return { status: 'king_captured', winner: 'b' };
+  }
+  if (blackKings === 0) {
+    return { status: 'king_captured', winner: 'w' };
+  }
+
+  const moves1 = getAllValidMovesForColor(board1, currentTurn, null, 'C');
+  const moves2 = getAllValidMovesForColor(board2, currentTurn, null, 'C');
+
+  if (moves1.length === 0 && moves2.length === 0) {
+    return { status: 'stalemate', winner: null };
+  }
+
+  return { status: 'active', winner: null };
 }
 
 /**

@@ -367,3 +367,27 @@ export function findBestMove(
 
   return bestMove || (moves[0] ? { from: moves[0].from, to: moves[0].to } : null);
 }
+
+export interface TeleportAIMovePlan {
+  board1Move: { from: Square; to: Square } | null;
+  board2Move: { from: Square; to: Square } | null;
+}
+
+/**
+ * Computes AI move plans for Teleport Chess across dual boards
+ */
+export function findTeleportAIMoves(
+  board1: Board,
+  board2: Board,
+  aiColor: PieceColor,
+  difficulty: 'easy' | 'medium' | 'hard'
+): TeleportAIMovePlan {
+  const bestB1 = findBestMove(board1, aiColor, difficulty, 'C');
+  const bestB2 = findBestMove(board2, aiColor, difficulty, 'C');
+
+  return {
+    board1Move: bestB1,
+    board2Move: bestB2,
+  };
+}
+
