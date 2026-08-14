@@ -2,7 +2,7 @@ import React from 'react';
 import { GameMode, ThemeId } from '../types';
 import { SoundEngine } from '../utils/sound';
 import { THEMES } from '../utils/themes';
-import { Volume2, VolumeX, Bookmark, Settings, RotateCcw, Wifi } from 'lucide-react';
+import { Volume2, VolumeX, Bookmark, Settings, RotateCcw, Wifi, Crown } from 'lucide-react';
 
 interface HeaderProps {
   mode: GameMode;
@@ -15,6 +15,7 @@ interface HeaderProps {
   onOpenSettings: () => void;
   onResetGame: () => void;
   snapshotCount: number;
+  selectedVariant?: string;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -28,22 +29,36 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenSettings,
   onResetGame,
   snapshotCount,
+  selectedVariant = 'A',
 }) => {
+  const getVariantLabel = (id: string) => {
+    switch (id) {
+      case 'A':
+        return 'Variant A: Equal Tally Capture';
+      case 'B':
+        return 'Variant B: Tally Hierarchy (≤ Tally)';
+      case 'C':
+        return 'Variant C: Teleport Chess (Dual Realm)';
+      default:
+        return `Variant ${id}`;
+    }
+  };
+
   return (
     <header className="sticky top-0 z-40 border-b border-zinc-800 bg-zinc-950/90 px-4 py-3 backdrop-blur-md">
       <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3">
         {/* Left Branding & Offline Badge */}
         <div className="flex items-center gap-3">
-          <div className="flex items-center gap-2">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-amber-500 to-amber-700 font-bold text-zinc-950 shadow-md shadow-amber-500/20">
-              â™”
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-amber-500 to-amber-700 text-zinc-950 shadow-md shadow-amber-500/20">
+              <Crown className="h-5 w-5 fill-zinc-950 stroke-zinc-950" />
             </div>
             <div>
               <h1 className="text-lg font-extrabold tracking-tight text-zinc-100">
                 Chess Variants Lab
               </h1>
               <span className="text-xs font-semibold text-amber-400">
-                Variant A: Tally Capture
+                {getVariantLabel(selectedVariant)}
               </span>
             </div>
           </div>

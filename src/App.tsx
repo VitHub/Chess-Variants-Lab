@@ -590,6 +590,7 @@ export default function App() {
         onOpenSettings={() => setIsSettingsOpen(true)}
         onResetGame={handleResetGame}
         snapshotCount={snapshots.length}
+        selectedVariant={selectedVariant}
       />
 
       {/* Floating Event Toast */}
