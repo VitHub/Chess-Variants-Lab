@@ -1,4 +1,24 @@
-import { Board, GameStatus, Move, Piece, PieceColor, PieceType, Square } from '../types';
+import { Board, GameStatus, Move, Piece, PieceColor, PieceType, Square, VariantCConfig } from '../types';
+
+export const PIECE_VALUES: Record<PieceType, number> = {
+  p: 1,
+  n: 3,
+  b: 3,
+  r: 5,
+  q: 9,
+  k: 100,
+};
+
+export const RIFT_GATEWAY_SQUARES: Square[] = [
+  { row: 3, col: 3 }, // d5
+  { row: 3, col: 4 }, // e5
+  { row: 4, col: 3 }, // d4
+  { row: 4, col: 4 }, // e4
+];
+
+export function isRiftGateway(sq: Square): boolean {
+  return (sq.row === 3 || sq.row === 4) && (sq.col === 3 || sq.col === 4);
+}
 
 export function createEmptyBoard(): Board {
   return Array(8).fill(null).map(() => Array(8).fill(null));
@@ -329,6 +349,11 @@ export function getValidMoves(
   const piece = board[from.row][from.col];
   if (!piece) return [];
 
+  // If piece has rift sickness, it is disoriented and stunned for this turn
+  if (piece.riftSick) {
+    return [];
+  }
+
   const pseudoMoves = getPseudoLegalMoves(board, from, lastMove, variantId);
 
   // In Variant C (Teleport Chess), pieces move freely across boards; captures and king captures are resolved via teleport or elimination
@@ -500,12 +525,20 @@ export interface TeleportMoveResult {
   isGameOver: boolean;
   winner: PieceColor | null;
   teleportTargetSquare?: Square;
+  isTelefragged?: boolean;
+  isScatterSaved?: boolean;
+  crushedPiece?: Piece | null;
 }
 
 /**
  * Applies a move in Variant C (Teleport Chess)
- * Captured piece teleports to corresponding square on alternate board if empty;
- * If alternate square is occupied, the piece is permanently eliminated.
+ * Incorporates all 6 modular variant settings:
+ * 1. Mirror Realm (inverted destination rank)
+ * 2. Rift Gateways (voluntary phasing)
+ * 3. Rift Sickness (1-turn disorientation stun)
+ * 4. Teleport Displacement / "Telefrag" (higher/equal piece crushes occupant)
+ * 5. Quantum Shadow Check (cross-realm threats)
+ * 6. Capture Tally Synergy (adjacent square scatter using capture tally)
  */
 export function applyTeleportMove(
   boardCurrent: Board,
@@ -513,7 +546,8 @@ export function applyTeleportMove(
   from: Square,
   to: Square,
   boardIndex: 0 | 1 = 0,
-  comboCounter: number = 1
+  comboCounter: number = 1,
+  config?: VariantCConfig
 ): TeleportMoveResult {
   const nextBoardCurrent = copyBoard(boardCurrent);
   const nextBoardAlt = copyBoard(boardAlt);
@@ -524,6 +558,9 @@ export function applyTeleportMove(
   let capturedPiece: Piece | null = null;
   let teleportedPiece: Piece | null = null;
   let isPermanentCapture = false;
+  let isTelefragged = false;
+  let isScatterSaved = false;
+  let crushedPiece: Piece | null = null;
   let isGameOver = false;
   let winner: PieceColor | null = null;
   let teleportTargetSquare: Square | undefined;
@@ -537,27 +574,72 @@ export function applyTeleportMove(
   const currBoardLabel = boardIndex === 0 ? 'B1' : 'B2';
 
   if (targetPiece) {
-    teleportTargetSquare = { row: to.row, col: to.col };
-    // Check corresponding square on alternate board
-    const altSquareContent = nextBoardAlt[to.row][to.col];
+    // 1. Inverted Mirror Realm calculation
+    let destRow = config?.mirrorRealm ? 7 - to.row : to.row;
+    let destCol = to.col;
+    teleportTargetSquare = { row: destRow, col: destCol };
+
+    let altSquareContent = nextBoardAlt[destRow][destCol];
+
+    // 4. Teleport Displacement / "Telefrag"
+    if (altSquareContent !== null && config?.telefragCrush) {
+      const teleVal = PIECE_VALUES[targetPiece.type];
+      const occVal = PIECE_VALUES[altSquareContent.type];
+      if (teleVal >= occVal) {
+        // Crushed by teleporting piece!
+        isTelefragged = true;
+        crushedPiece = altSquareContent;
+        if (altSquareContent.type === 'k') {
+          isGameOver = true;
+          winner = targetPiece.color;
+        }
+        altSquareContent = null; // Cleared by crush
+      }
+    }
+
+    // 6. Capture Tally Synergy (Dimensional Mass / Adjacent Scatter)
+    if (altSquareContent !== null && config?.tallyScatter && targetPiece.captureTally > 0) {
+      const adjacentOffsets = [
+        [-1, -1], [-1, 0], [-1, 1],
+        [0, -1],           [0, 1],
+        [1, -1],  [1, 0],  [1, 1],
+      ];
+      for (const [dr, dc] of adjacentOffsets) {
+        const nr = destRow + dr;
+        const nc = destCol + dc;
+        if (nr >= 0 && nr < 8 && nc >= 0 && nc < 8) {
+          if (nextBoardAlt[nr][nc] === null) {
+            destRow = nr;
+            destCol = nc;
+            teleportTargetSquare = { row: nr, col: nc };
+            altSquareContent = null;
+            isScatterSaved = true;
+            targetPiece.captureTally = Math.max(0, targetPiece.captureTally - 1);
+            break;
+          }
+        }
+      }
+    }
 
     if (altSquareContent === null) {
       // EMPTY: Teleports to alternate board!
       let teleported: Piece = {
         ...targetPiece,
         hasMoved: true,
+        // 3. Rift Sickness: 1-turn disorientation stun
+        riftSick: config?.riftSickness ? true : false,
       };
 
       // Pawn promotion upon teleporting to back rank
       if (
         teleported.type === 'p' &&
-        ((teleported.color === 'w' && to.row === 0) ||
-          (teleported.color === 'b' && to.row === 7))
+        ((teleported.color === 'w' && destRow === 0) ||
+          (teleported.color === 'b' && destRow === 7))
       ) {
         teleported.type = 'q';
       }
 
-      nextBoardAlt[to.row][to.col] = teleported;
+      nextBoardAlt[destRow][destCol] = teleported;
       teleportedPiece = teleported;
       isPermanentCapture = false;
     } else {
@@ -617,8 +699,10 @@ export function applyTeleportMove(
   const captureSymbol = isCapture ? 'x' : '';
   const targetSq = `${files[to.col]}${8 - to.row}`;
   let actionSuffix = '';
-  if (teleportedPiece) {
-    actionSuffix = ` ⚡(${altBoardLabel}:${targetSq})`;
+  if (teleportedPiece && teleportTargetSquare) {
+    const telefragTag = isTelefragged ? ' 💥Crush' : '';
+    const scatterTag = isScatterSaved ? ' 🌀Scatter' : '';
+    actionSuffix = ` ⚡(${altBoardLabel}:${files[teleportTargetSquare.col]}${8 - teleportTargetSquare.row}${telefragTag}${scatterTag})`;
   } else if (isPermanentCapture) {
     actionSuffix = ` 💥(Captured)`;
   }
@@ -632,9 +716,11 @@ export function applyTeleportMove(
     from,
     to,
     piece,
-    capturedPiece: isPermanentCapture ? targetPiece : null,
+    capturedPiece: isPermanentCapture ? targetPiece : crushedPiece || null,
     teleportedPiece,
     isPermanentCapture,
+    isTelefragged,
+    isScatterSaved,
     boardIndex,
     isCapture,
     tallyBefore,
@@ -650,13 +736,181 @@ export function applyTeleportMove(
     nextBoardCurrent,
     nextBoardAlt,
     moveRecord,
-    capturedPiece: isPermanentCapture ? targetPiece : null,
+    capturedPiece: isPermanentCapture ? targetPiece : crushedPiece || null,
     teleportedPiece,
     isPermanentCapture,
+    isTelefragged,
+    isScatterSaved,
+    crushedPiece,
     isGameOver,
     winner,
     teleportTargetSquare,
   };
+}
+
+/**
+ * 2. Voluntary Rift Gateways: Phase shifts a piece through a center rift square
+ */
+export function applyRiftPhaseShift(
+  boardCurrent: Board,
+  boardAlt: Board,
+  square: Square,
+  boardIndex: 0 | 1 = 0,
+  config?: VariantCConfig
+): {
+  nextBoardCurrent: Board;
+  nextBoardAlt: Board;
+  success: boolean;
+  teleportedPiece?: Piece;
+  targetSquare?: Square;
+  moveRecord?: Move;
+} {
+  const piece = boardCurrent[square.row][square.col];
+  if (!piece) return { nextBoardCurrent: boardCurrent, nextBoardAlt: boardAlt, success: false };
+
+  const destRow = config?.mirrorRealm ? 7 - square.row : square.row;
+  const destCol = square.col;
+
+  // Destination on alternate board must be open
+  if (boardAlt[destRow][destCol] !== null) {
+    return { nextBoardCurrent: boardCurrent, nextBoardAlt: boardAlt, success: false };
+  }
+
+  const nextBoardCurrent = copyBoard(boardCurrent);
+  const nextBoardAlt = copyBoard(boardAlt);
+
+  const teleported: Piece = {
+    ...piece,
+    hasMoved: true,
+    riftSick: config?.riftSickness ? true : false,
+  };
+
+  // Pawn promotion if warped to back rank
+  if (
+    teleported.type === 'p' &&
+    ((teleported.color === 'w' && destRow === 0) || (teleported.color === 'b' && destRow === 7))
+  ) {
+    teleported.type = 'q';
+  }
+
+  nextBoardCurrent[square.row][square.col] = null;
+  nextBoardAlt[destRow][destCol] = teleported;
+
+  const files = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
+  const currBoardLabel = boardIndex === 0 ? 'B1' : 'B2';
+  const altBoardLabel = boardIndex === 0 ? 'B2' : 'B1';
+  const notation = `[${currBoardLabel}] ⚡Phase ${piece.type.toUpperCase()}(${files[square.col]}${8 - square.row} ➔ ${altBoardLabel}:${files[destCol]}${8 - destRow})`;
+
+  const moveRecord: Move = {
+    id: `move-${Date.now()}-${Math.random().toString(36).substr(2, 4)}`,
+    from: square,
+    to: { row: destRow, col: destCol },
+    piece,
+    capturedPiece: null,
+    teleportedPiece: teleported,
+    isPermanentCapture: false,
+    boardIndex,
+    isCapture: false,
+    tallyBefore: piece.captureTally,
+    tallyAfter: piece.captureTally,
+    notation,
+    timestamp: Date.now(),
+    comboCount: 0,
+    boardState: copyBoard(boardIndex === 0 ? nextBoardCurrent : nextBoardAlt),
+    board2State: copyBoard(boardIndex === 0 ? nextBoardAlt : nextBoardCurrent),
+  };
+
+  return {
+    nextBoardCurrent,
+    nextBoardAlt,
+    success: true,
+    teleportedPiece: teleported,
+    targetSquare: { row: destRow, col: destCol },
+    moveRecord,
+  };
+}
+
+/**
+ * Clears 1-turn rift sickness for a given color's pieces across both boards after their turn concludes
+ */
+export function clearRiftSicknessForColor(board: Board, color: PieceColor): Board {
+  const next = copyBoard(board);
+  for (let r = 0; r < 8; r++) {
+    for (let c = 0; c < 8; c++) {
+      if (next[r][c] && next[r][c]!.color === color && next[r][c]!.riftSick) {
+        next[r][c] = { ...next[r][c]!, riftSick: false };
+      }
+    }
+  }
+  return next;
+}
+
+/**
+ * Calculates all squares directly attacked by a given color on a board
+ */
+export function getAttackedSquaresForColor(board: Board, color: PieceColor): boolean[][] {
+  const attacked: boolean[][] = Array.from({ length: 8 }, () => Array(8).fill(false));
+  for (let r = 0; r < 8; r++) {
+    for (let c = 0; c < 8; c++) {
+      const piece = board[r][c];
+      if (piece && piece.color === color) {
+        const moves = getPseudoLegalMoves(board, { row: r, col: c }, null, 'C');
+        for (const m of moves) {
+          attacked[m.row][m.col] = true;
+        }
+      }
+    }
+  }
+  return attacked;
+}
+
+/**
+ * 5. Quantum Shadow Check: checks cross-realm attack rays that project onto the alternate realm
+ */
+export function getQuantumShadowStatus(
+  board1: Board,
+  board2: Board,
+  color: PieceColor,
+  config?: VariantCConfig
+): { inQuantumCheck: boolean; b1ShadowSquares: Square[]; b2ShadowSquares: Square[] } {
+  if (!config?.quantumShadow) {
+    return { inQuantumCheck: false, b1ShadowSquares: [], b2ShadowSquares: [] };
+  }
+
+  const enemyColor: PieceColor = color === 'w' ? 'b' : 'w';
+
+  // Attacks from B2 that project onto B1
+  const b2EnemyAttacks = getAttackedSquaresForColor(board2, enemyColor);
+  // Attacks from B1 that project onto B2
+  const b1EnemyAttacks = getAttackedSquaresForColor(board1, enemyColor);
+
+  const b1ShadowSquares: Square[] = [];
+  const b2ShadowSquares: Square[] = [];
+  let inQuantumCheck = false;
+
+  for (let r = 0; r < 8; r++) {
+    for (let c = 0; c < 8; c++) {
+      const mirrorR = config.mirrorRealm ? 7 - r : r;
+
+      if (b2EnemyAttacks[mirrorR][c]) {
+        b1ShadowSquares.push({ row: r, col: c });
+        const p = board1[r][c];
+        if (p && p.type === 'k' && p.color === color) {
+          inQuantumCheck = true;
+        }
+      }
+
+      if (b1EnemyAttacks[mirrorR][c]) {
+        b2ShadowSquares.push({ row: r, col: c });
+        const p = board2[r][c];
+        if (p && p.type === 'k' && p.color === color) {
+          inQuantumCheck = true;
+        }
+      }
+    }
+  }
+
+  return { inQuantumCheck, b1ShadowSquares, b2ShadowSquares };
 }
 
 /**
@@ -679,8 +933,9 @@ export function countKingsAcrossBoards(board1: Board, board2: Board, color: Piec
 export function evaluateGameStatusTeleport(
   board1: Board,
   board2: Board,
-  currentTurn: PieceColor
-): { status: GameStatus; winner: PieceColor | null } {
+  currentTurn: PieceColor,
+  config?: VariantCConfig
+): { status: GameStatus; winner: PieceColor | null; inQuantumCheck?: boolean } {
   const whiteKings = countKingsAcrossBoards(board1, board2, 'w');
   const blackKings = countKingsAcrossBoards(board1, board2, 'b');
 
@@ -696,6 +951,12 @@ export function evaluateGameStatusTeleport(
 
   if (moves1.length === 0 && moves2.length === 0) {
     return { status: 'stalemate', winner: null };
+  }
+
+  // Check Quantum Shadow check if modifier is active
+  const quantum = getQuantumShadowStatus(board1, board2, currentTurn, config);
+  if (quantum.inQuantumCheck) {
+    return { status: 'check', winner: null, inQuantumCheck: true };
   }
 
   return { status: 'active', winner: null };

@@ -7,6 +7,7 @@ export interface Piece {
   color: PieceColor;
   captureTally: number; // Internal tally of opponent pieces captured
   hasMoved?: boolean;
+  riftSick?: boolean; // 1-turn disorientation stun from teleporting
 }
 
 export interface Square {
@@ -40,6 +41,8 @@ export interface Move {
   capturedPiece: Piece | null;
   teleportedPiece?: Piece | null;
   isPermanentCapture?: boolean;
+  isTelefragged?: boolean;
+  isScatterSaved?: boolean;
   boardIndex?: 0 | 1; // 0 = Left Board (Realm 1), 1 = Right Board (Realm 2)
   isCapture: boolean;
   tallyBefore: number;
@@ -100,3 +103,21 @@ export interface VariantInfo {
   active: boolean;
   rules: string[];
 }
+
+export interface VariantCConfig {
+  mirrorRealm: boolean;   // 1. Inverted / Mirrored Realm (Vertical flip: row = 7 - row)
+  riftGateways: boolean;  // 2. Voluntary Rift Gateways (Center portal squares d4, e4, d5, e5)
+  riftSickness: boolean;  // 3. Rift Sickness (1-turn stun upon dimensional transit)
+  telefragCrush: boolean; // 4. Teleport Displacement / Telefrag (Crush lower/equal tier occupants)
+  quantumShadow: boolean; // 5. Quantum Shadow Check (Cross-realm attack ray threats)
+  tallyScatter: boolean;  // 6. Capture Tally Synergy (Dimensional Mass adjacent scatter)
+}
+
+export const DEFAULT_VARIANT_C_CONFIG: VariantCConfig = {
+  mirrorRealm: false,
+  riftGateways: false,
+  riftSickness: false,
+  telefragCrush: false,
+  quantumShadow: false,
+  tallyScatter: false,
+};

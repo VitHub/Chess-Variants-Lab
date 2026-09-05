@@ -1,9 +1,10 @@
-import { Board, GameSettings, Move, Piece, PieceColor, PositionSnapshot } from '../types';
+import { Board, DEFAULT_VARIANT_C_CONFIG, GameSettings, Move, Piece, PieceColor, PositionSnapshot, VariantCConfig } from '../types';
 
 const STORAGE_KEYS = {
   SETTINGS: 'chess_variants_settings_v1',
   GAME_STATE: 'chess_variants_active_game_v1',
   SNAPSHOTS: 'chess_variants_snapshots_v1',
+  VARIANT_C_CONFIG: 'chess_variants_variant_c_config_v1',
 };
 
 export const DEFAULT_SETTINGS: GameSettings = {
@@ -103,5 +104,26 @@ export function saveSnapshots(snapshots: PositionSnapshot[]): void {
     localStorage.setItem(STORAGE_KEYS.SNAPSHOTS, JSON.stringify(snapshots));
   } catch (e) {
     console.error('Failed to save snapshots', e);
+  }
+}
+
+export function loadVariantCConfig(): VariantCConfig {
+  if (typeof window === 'undefined') return DEFAULT_VARIANT_C_CONFIG;
+  try {
+    const raw = localStorage.getItem(STORAGE_KEYS.VARIANT_C_CONFIG);
+    if (!raw) return DEFAULT_VARIANT_C_CONFIG;
+    return { ...DEFAULT_VARIANT_C_CONFIG, ...JSON.parse(raw) };
+  } catch (e) {
+    console.error('Failed to load Variant C config', e);
+    return DEFAULT_VARIANT_C_CONFIG;
+  }
+}
+
+export function saveVariantCConfig(config: VariantCConfig): void {
+  if (typeof window === 'undefined') return;
+  try {
+    localStorage.setItem(STORAGE_KEYS.VARIANT_C_CONFIG, JSON.stringify(config));
+  } catch (e) {
+    console.error('Failed to save Variant C config', e);
   }
 }

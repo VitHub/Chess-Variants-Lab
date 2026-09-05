@@ -6,6 +6,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
   Board,
+  DEFAULT_VARIANT_C_CONFIG,
   GameMode,
   GameSettings,
   GameStatus,
@@ -14,15 +15,20 @@ import {
   PieceColor,
   PositionSnapshot,
   Square,
+  VariantCConfig,
 } from './types';
 import {
   applyMove,
   applyTeleportMove,
+  applyRiftPhaseShift,
+  clearRiftSicknessForColor,
   createEmptyBoard,
   createInitialBoard,
   evaluateGameStatus,
   evaluateGameStatusTeleport,
   getAllValidMovesForColor,
+  getQuantumShadowStatus,
+  isRiftGateway,
 } from './utils/chessRules';
 import { findBestMove, findTeleportAIMoves } from './utils/ai';
 import {
@@ -30,9 +36,11 @@ import {
   loadGameState,
   loadSettings,
   loadSnapshots,
+  loadVariantCConfig,
   saveGameState,
   saveSettings,
   saveSnapshots,
+  saveVariantCConfig,
 } from './utils/storage';
 import { SoundEngine } from './utils/sound';
 import { THEMES } from './utils/themes';
@@ -61,6 +69,7 @@ export default function App() {
   // Settings & Theme State
   const [settings, setSettings] = useState<GameSettings>(() => loadSettings());
   const [selectedVariant, setSelectedVariant] = useState<string>('A');
+  const [variantCConfig, setVariantCConfig] = useState<VariantCConfig>(() => loadVariantCConfig());
 
   // Active Game State
   const [board, setBoard] = useState<Board>(createInitialBoard());
@@ -122,27 +131,56 @@ export default function App() {
     });
   };
 
+  // Sync Variant C Config changes
+  const handleUpdateVariantCConfig = (newConfig: VariantCConfig) => {
+    setVariantCConfig(newConfig);
+    saveVariantCConfig(newConfig);
+  };
+
   // Trigger floating event toast
   const triggerToast = (text: string, type: 'teleport' | 'capture') => {
     setEventToast({ text, type });
-    setTimeout(() => setEventToast(null), 3200);
+    setTimeout(() => setEventToast(null), 3400);
   };
+
+  // Advance turn in Variant C, clearing rift sickness for completing player and checking Quantum Check
+  const advanceTurnVariantC = useCallback(
+    (b1: Board, b2: Board) => {
+      // Clear 1-turn rift sickness for the player who just finished their turn
+      const clearedB1 = clearRiftSicknessForColor(b1, currentTurn);
+      const clearedB2 = clearRiftSicknessForColor(b2, currentTurn);
+      const nextTurn: PieceColor = currentTurn === 'w' ? 'b' : 'w';
+
+      setBoard(clearedB1);
+      setBoard2(clearedB2);
+      setCurrentTurn(nextTurn);
+      setMovedBoardsThisTurn({ board1: false, board2: false });
+
+      const { status, winner: gameWinner, inQuantumCheck } = evaluateGameStatusTeleport(
+        clearedB1,
+        clearedB2,
+        nextTurn,
+        variantCConfig
+      );
+      setGameStatus(status);
+      setWinner(gameWinner);
+
+      if (inQuantumCheck) {
+        SoundEngine.playCheckAlert();
+        triggerToast('⚠️ QUANTUM CHECK! Cross-realm attack ray targets King!', 'capture');
+      }
+
+      if (status === 'king_captured' || status === 'checkmate') {
+        setIsGameOverOpen(true);
+      }
+    },
+    [currentTurn, variantCConfig]
+  );
 
   // Conclude turn in Variant C manually or automatically
   const handleEndTurnVariantC = useCallback(() => {
-    const nextTurn: PieceColor = currentTurn === 'w' ? 'b' : 'w';
-    setMovedBoardsThisTurn({ board1: false, board2: false });
-    setCurrentTurn(nextTurn);
-
-    // Evaluate status across both boards
-    const { status, winner: gameWinner } = evaluateGameStatusTeleport(board, board2, nextTurn);
-    setGameStatus(status);
-    setWinner(gameWinner);
-
-    if (status === 'king_captured' || status === 'checkmate') {
-      setIsGameOverOpen(true);
-    }
-  }, [board, board2, currentTurn]);
+    advanceTurnVariantC(board, board2);
+  }, [advanceTurnVariantC, board, board2]);
 
   // Execute a move on Board 1 (Standard or Left Board in Variant C)
   const handleExecuteMoveBoard1 = useCallback(
@@ -160,7 +198,8 @@ export default function App() {
           from,
           to,
           0,
-          moveHistory.length + 1
+          moveHistory.length + 1,
+          variantCConfig
         );
 
         const newHistory = [...moveHistory, result.moveRecord];
@@ -173,10 +212,24 @@ export default function App() {
           SoundEngine.playTeleport();
           setTeleportEffectPos2(result.teleportTargetSquare);
           setTimeout(() => setTeleportEffectPos2(null), 700);
-          triggerToast(
-            `⚡ Teleported ${result.teleportedPiece.color === 'w' ? 'White' : 'Black'} ${result.teleportedPiece.type.toUpperCase()} to Board 2!`,
-            'teleport'
-          );
+
+          if (result.isTelefragged && result.crushedPiece) {
+            SoundEngine.playCaptureExplosion(2);
+            triggerToast(
+              `💥 Telefrag! Teleporting piece crushed ${result.crushedPiece.color === 'w' ? 'White' : 'Black'} ${result.crushedPiece.type.toUpperCase()} on Board 2!`,
+              'capture'
+            );
+          } else if (result.isScatterSaved) {
+            triggerToast(
+              `🌀 Dimensional Mass! Spent 1 tally to scatter into adjacent open square on Board 2!`,
+              'teleport'
+            );
+          } else {
+            triggerToast(
+              `⚡ Teleported ${result.teleportedPiece.color === 'w' ? 'White' : 'Black'} ${result.teleportedPiece.type.toUpperCase()} to Board 2!`,
+              'teleport'
+            );
+          }
         } else if (result.isPermanentCapture && result.capturedPiece) {
           SoundEngine.playCaptureExplosion(result.moveRecord.comboCount);
           setCaptureEffectPos1(to);
@@ -208,21 +261,7 @@ export default function App() {
         const b2Moves = getAllValidMovesForColor(result.nextBoardAlt, currentTurn, null, 'C');
 
         if (newMoved.board2 || b2Moves.length === 0) {
-          // Both boards moved or no moves on Board 2 -> Turn completes automatically
-          const nextTurn: PieceColor = currentTurn === 'w' ? 'b' : 'w';
-          setMovedBoardsThisTurn({ board1: false, board2: false });
-          setCurrentTurn(nextTurn);
-
-          const { status, winner: gameWinner } = evaluateGameStatusTeleport(
-            result.nextBoardCurrent,
-            result.nextBoardAlt,
-            nextTurn
-          );
-          setGameStatus(status);
-          setWinner(gameWinner);
-          if (status === 'king_captured' || status === 'checkmate') {
-            setIsGameOverOpen(true);
-          }
+          advanceTurnVariantC(result.nextBoardCurrent, result.nextBoardAlt);
         }
       } else {
         // Variant A & B: Standard Single Board Move
@@ -294,6 +333,8 @@ export default function App() {
       movedBoardsThisTurn,
       capturedWhite,
       capturedBlack,
+      variantCConfig,
+      advanceTurnVariantC,
     ]
   );
 
@@ -311,7 +352,8 @@ export default function App() {
         from,
         to,
         1,
-        moveHistory.length + 1
+        moveHistory.length + 1,
+        variantCConfig
       );
 
       const newHistory = [...moveHistory, result.moveRecord];
@@ -324,10 +366,24 @@ export default function App() {
         SoundEngine.playTeleport();
         setTeleportEffectPos1(result.teleportTargetSquare);
         setTimeout(() => setTeleportEffectPos1(null), 700);
-        triggerToast(
-          `⚡ Teleported ${result.teleportedPiece.color === 'w' ? 'White' : 'Black'} ${result.teleportedPiece.type.toUpperCase()} to Board 1!`,
-          'teleport'
-        );
+
+        if (result.isTelefragged && result.crushedPiece) {
+          SoundEngine.playCaptureExplosion(2);
+          triggerToast(
+            `💥 Telefrag! Teleporting piece crushed ${result.crushedPiece.color === 'w' ? 'White' : 'Black'} ${result.crushedPiece.type.toUpperCase()} on Board 1!`,
+            'capture'
+          );
+        } else if (result.isScatterSaved) {
+          triggerToast(
+            `🌀 Dimensional Mass! Spent 1 tally to scatter into adjacent open square on Board 1!`,
+            'teleport'
+          );
+        } else {
+          triggerToast(
+            `⚡ Teleported ${result.teleportedPiece.color === 'w' ? 'White' : 'Black'} ${result.teleportedPiece.type.toUpperCase()} to Board 1!`,
+            'teleport'
+          );
+        }
       } else if (result.isPermanentCapture && result.capturedPiece) {
         SoundEngine.playCaptureExplosion(result.moveRecord.comboCount);
         setCaptureEffectPos2(to);
@@ -357,20 +413,7 @@ export default function App() {
       const b1Moves = getAllValidMovesForColor(result.nextBoardAlt, currentTurn, null, 'C');
 
       if (newMoved.board1 || b1Moves.length === 0) {
-        const nextTurn: PieceColor = currentTurn === 'w' ? 'b' : 'w';
-        setMovedBoardsThisTurn({ board1: false, board2: false });
-        setCurrentTurn(nextTurn);
-
-        const { status, winner: gameWinner } = evaluateGameStatusTeleport(
-          result.nextBoardAlt,
-          result.nextBoardCurrent,
-          nextTurn
-        );
-        setGameStatus(status);
-        setWinner(gameWinner);
-        if (status === 'king_captured' || status === 'checkmate') {
-          setIsGameOverOpen(true);
-        }
+        advanceTurnVariantC(result.nextBoardAlt, result.nextBoardCurrent);
       }
     },
     [
@@ -381,7 +424,51 @@ export default function App() {
       movedBoardsThisTurn,
       capturedWhite,
       capturedBlack,
+      variantCConfig,
+      advanceTurnVariantC,
     ]
+  );
+
+  // 2. Voluntary Rift Gateways Phase Shift Handler
+  const handlePhaseShift = useCallback(
+    (square: Square, boardIndex: 0 | 1) => {
+      const currentBoard = boardIndex === 0 ? board : board2;
+      const altBoard = boardIndex === 0 ? board2 : board;
+
+      const res = applyRiftPhaseShift(currentBoard, altBoard, square, boardIndex, variantCConfig);
+      if (!res.success || !res.moveRecord) {
+        SoundEngine.playClick();
+        triggerToast('⚠️ Destination on alternate board is blocked!', 'capture');
+        return;
+      }
+
+      SoundEngine.playTeleport();
+      const newB1 = boardIndex === 0 ? res.nextBoardCurrent : res.nextBoardAlt;
+      const newB2 = boardIndex === 0 ? res.nextBoardAlt : res.nextBoardCurrent;
+      const newHistory = [...moveHistory, res.moveRecord];
+
+      setBoard(newB1);
+      setBoard2(newB2);
+      setMoveHistory(newHistory);
+      triggerToast(`⚡ Voluntary Phase Shift! Passed through the Rift Gateway to ${boardIndex === 0 ? 'Board 2' : 'Board 1'}!`, 'teleport');
+
+      if (boardIndex === 0) {
+        setTeleportEffectPos2(res.targetSquare || null);
+        setTimeout(() => setTeleportEffectPos2(null), 700);
+      } else {
+        setTeleportEffectPos1(res.targetSquare || null);
+        setTimeout(() => setTeleportEffectPos1(null), 700);
+      }
+
+      const newMoved = { ...movedBoardsThisTurn, [boardIndex === 0 ? 'board1' : 'board2']: true };
+      setMovedBoardsThisTurn(newMoved);
+
+      const otherBoardMoves = getAllValidMovesForColor(boardIndex === 0 ? newB2 : newB1, currentTurn, null, 'C');
+      if ((boardIndex === 0 ? newMoved.board2 : newMoved.board1) || otherBoardMoves.length === 0) {
+        advanceTurnVariantC(newB1, newB2);
+      }
+    },
+    [board, board2, currentTurn, moveHistory, movedBoardsThisTurn, variantCConfig, advanceTurnVariantC]
   );
 
   // AI Opponent Effect Lifecycle
@@ -613,6 +700,8 @@ export default function App() {
             <VariantMenu
               selectedVariant={selectedVariant}
               onSelectVariant={handleSelectVariant}
+              variantCConfig={variantCConfig}
+              onUpdateVariantCConfig={handleUpdateVariantCConfig}
             />
 
             <PieceInspector
@@ -685,6 +774,51 @@ export default function App() {
             {/* Board Display: Dual Boards for Variant C, Single Board for A/B */}
             {selectedVariant === 'C' ? (
               <div className="flex flex-col items-center w-full gap-4">
+                {/* Voluntary Rift Gateway Portal Toolbar (when riftGateways is active) */}
+                {variantCConfig.riftGateways && isHumanTurn && !isAiThinking && (
+                  <div className="flex flex-wrap items-center justify-center gap-2 rounded-lg bg-cyan-950/40 border border-cyan-500/30 px-3 py-1.5 text-xs text-cyan-200">
+                    <span className="flex items-center gap-1 font-bold text-cyan-400 text-[11px]">
+                      <Zap className="h-3.5 w-3.5" />
+                      <span>Rift Gateways Active:</span>
+                    </span>
+                    {/* Check if any friendly piece is on a gateway on Board 1 */}
+                    {[
+                      { r: 3, c: 3, name: 'd5' },
+                      { r: 3, c: 4, name: 'e5' },
+                      { r: 4, c: 3, name: 'd4' },
+                      { r: 4, c: 4, name: 'e4' },
+                    ].map((gw) => {
+                      const p1 = board[gw.r][gw.c];
+                      const p2 = board2[gw.r][gw.c];
+                      const canPhaseB1 = p1 && p1.color === currentTurn && !movedBoardsThisTurn.board1 && board2[variantCConfig.mirrorRealm ? 7 - gw.r : gw.r][gw.c] === null;
+                      const canPhaseB2 = p2 && p2.color === currentTurn && !movedBoardsThisTurn.board2 && board[variantCConfig.mirrorRealm ? 7 - gw.r : gw.r][gw.c] === null;
+
+                      if (!canPhaseB1 && !canPhaseB2) return null;
+
+                      return (
+                        <div key={gw.name} className="flex items-center gap-1.5">
+                          {canPhaseB1 && (
+                            <button
+                              onClick={() => handlePhaseShift({ row: gw.r, col: gw.c }, 0)}
+                              className="rounded bg-cyan-600/40 hover:bg-cyan-600/70 border border-cyan-400/60 px-2 py-0.5 font-mono text-[10px] font-bold text-cyan-100 transition-colors shadow"
+                            >
+                              ⚡ Phase B1:{gw.name} ➔ B2
+                            </button>
+                          )}
+                          {canPhaseB2 && (
+                            <button
+                              onClick={() => handlePhaseShift({ row: gw.r, col: gw.c }, 1)}
+                              className="rounded bg-cyan-600/40 hover:bg-cyan-600/70 border border-cyan-400/60 px-2 py-0.5 font-mono text-[10px] font-bold text-cyan-100 transition-colors shadow"
+                            >
+                              ⚡ Phase B2:{gw.name} ➔ B1
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6 w-full items-start justify-items-center">
                   {/* Left Board: Realm 1 (Traditional Setup) */}
                   <div className="w-full flex flex-col items-center">
@@ -709,7 +843,11 @@ export default function App() {
                       blackPieceStroke={settings.blackPieceStroke}
                       variantId="C"
                       boardLabel="Board 1 (Left Realm)"
-                      showTallyOverlay={false}
+                      showTallyOverlay={variantCConfig.tallyScatter}
+                      variantCConfig={variantCConfig}
+                      quantumShadowSquares={
+                        getQuantumShadowStatus(board, board2, currentTurn, variantCConfig).b1ShadowSquares
+                      }
                     />
                   </div>
 
@@ -736,7 +874,11 @@ export default function App() {
                       blackPieceStroke={settings.blackPieceStroke}
                       variantId="C"
                       boardLabel="Board 2 (Teleport Realm)"
-                      showTallyOverlay={false}
+                      showTallyOverlay={variantCConfig.tallyScatter}
+                      variantCConfig={variantCConfig}
+                      quantumShadowSquares={
+                        getQuantumShadowStatus(board, board2, currentTurn, variantCConfig).b2ShadowSquares
+                      }
                     />
                   </div>
                 </div>

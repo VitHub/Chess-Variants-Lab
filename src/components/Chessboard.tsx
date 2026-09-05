@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
-import { Board, Move, PieceColor, Square, ThemeConfig } from '../types';
-import { getValidMoves } from '../utils/chessRules';
+import { Board, Move, PieceColor, Square, ThemeConfig, VariantCConfig } from '../types';
+import { getValidMoves, isRiftGateway } from '../utils/chessRules';
 import { THEMES } from '../utils/themes';
 import { ChessPiece } from './ChessPiece';
 import { CaptureEffect } from './CaptureEffect';
 import { TeleportEffect } from './TeleportEffect';
+import { Zap, Sparkles } from 'lucide-react';
 
 interface ChessboardProps {
   board: Board;
@@ -23,6 +24,9 @@ interface ChessboardProps {
   variantId?: string;
   boardLabel?: string;
   showTallyOverlay?: boolean;
+  variantCConfig?: VariantCConfig;
+  quantumShadowSquares?: Square[];
+  onPhaseShiftSquare?: (sq: Square) => void;
 }
 
 export const Chessboard: React.FC<ChessboardProps> = ({
@@ -42,6 +46,9 @@ export const Chessboard: React.FC<ChessboardProps> = ({
   variantId = 'A',
   boardLabel,
   showTallyOverlay = true,
+  variantCConfig,
+  quantumShadowSquares = [],
+  onPhaseShiftSquare,
 }) => {
   const [selectedSquare, setSelectedSquare] = useState<Square | null>(null);
 
@@ -109,6 +116,8 @@ export const Chessboard: React.FC<ChessboardProps> = ({
                 lastMove?.to.row === rIdx && lastMove?.to.col === cIdx;
 
               const hasPiece = !!piece;
+              const isCenterRift = variantId === 'C' && variantCConfig?.riftGateways && isRiftGateway({ row: rIdx, col: cIdx });
+              const isQuantumShadow = variantId === 'C' && variantCConfig?.quantumShadow && quantumShadowSquares.some(sq => sq.row === rIdx && sq.col === cIdx);
 
               return (
                 <div
@@ -145,6 +154,24 @@ export const Chessboard: React.FC<ChessboardProps> = ({
                     </span>
                   )}
 
+                  {/* 2. Center Rift Gateway Overlay (Modifier 2) */}
+                  {isCenterRift && (
+                    <div 
+                      className="pointer-events-none absolute inset-1 rounded-full border border-dashed border-cyan-400/60 bg-cyan-500/10 flex items-center justify-center shadow-[0_0_8px_rgba(6,182,212,0.25)]"
+                      title="Rift Gateway: Center Dimension Portal"
+                    >
+                      <Sparkles className="h-3 w-3 text-cyan-300 opacity-60 animate-spin" style={{ animationDuration: '6s' }} />
+                    </div>
+                  )}
+
+                  {/* 5. Quantum Shadow Overlay (Modifier 5) */}
+                  {isQuantumShadow && (
+                    <div 
+                      className="pointer-events-none absolute inset-0 bg-red-950/20 border border-dotted border-red-500/40"
+                      title="Quantum Shadow: Cross-realm attack threat"
+                    />
+                  )}
+
                   {/* Glowing Amber Valid Destination Indicator */}
                   {isValidDestination && (
                     <div className="absolute z-10 flex items-center justify-center">
@@ -170,6 +197,17 @@ export const Chessboard: React.FC<ChessboardProps> = ({
                     </div>
                   )}
 
+                  {/* 3. Rift Sickness Stun Indicator (Modifier 3) */}
+                  {piece?.riftSick && (
+                    <div 
+                      className="absolute top-0.5 left-0.5 z-20 flex items-center gap-0.5 rounded bg-cyan-950/95 px-1 py-0.5 font-mono text-[8px] sm:text-[9px] font-extrabold text-cyan-300 border border-cyan-400/80 shadow-md animate-pulse"
+                      title="Rift Sickness: Disoriented & Stunned for 1 turn"
+                    >
+                      <Zap className="h-2.5 w-2.5 text-cyan-400 fill-cyan-400" />
+                      <span>STUN</span>
+                    </div>
+                  )}
+
                   {/* IMPORTANT: Bottom Right Numeric Tally Badge (Variant A/B) */}
                   {piece && showTallyOverlay && variantId !== 'C' && (
                     <div className="absolute bottom-0.5 right-0.5 z-20 flex items-center justify-center">
@@ -179,6 +217,18 @@ export const Chessboard: React.FC<ChessboardProps> = ({
                         title={`Internal Capture Tally: ${piece.captureTally}`}
                       >
                         {piece.captureTally}
+                      </span>
+                    </div>
+                  )}
+
+                  {/* 6. Variant C Dimensional Mass Tally Badge (Modifier 6) */}
+                  {piece && showTallyOverlay && variantId === 'C' && variantCConfig?.tallyScatter && piece.captureTally > 0 && (
+                    <div className="absolute bottom-0.5 right-0.5 z-20 flex items-center justify-center">
+                      <span
+                        className="flex h-4 min-w-[18px] sm:h-5 sm:min-w-[20px] items-center justify-center rounded bg-zinc-950/95 px-1 font-mono text-[10px] sm:text-xs font-black shadow-md border border-cyan-500/60 text-cyan-300"
+                        title={`Dimensional Mass: Tally ${piece.captureTally} (Scatters to adjacent square if target blocked)`}
+                      >
+                        ⚡{piece.captureTally}
                       </span>
                     </div>
                   )}
