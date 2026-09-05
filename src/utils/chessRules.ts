@@ -68,8 +68,24 @@ export function createInitialBoard(): Board {
   return board;
 }
 
+export function getPieceStack(piece: Piece | null): Piece[] {
+  if (!piece) return [];
+  if (piece.stack && piece.stack.length > 0) {
+    return piece.stack;
+  }
+  return [piece];
+}
+
 export function copyBoard(board: Board): Board {
-  return board.map(row => row.map(cell => cell ? { ...cell } : null));
+  return board.map(row =>
+    row.map(cell => {
+      if (!cell) return null;
+      return {
+        ...cell,
+        stack: cell.stack ? cell.stack.map(p => ({ ...p })) : undefined,
+      };
+    })
+  );
 }
 
 export function squareToCoords(square: Square): string {
@@ -92,8 +108,11 @@ export function findKing(board: Board, color: PieceColor): Square | null {
   for (let r = 0; r < 8; r++) {
     for (let c = 0; c < 8; c++) {
       const piece = board[r][c];
-      if (piece && piece.type === 'k' && piece.color === color) {
-        return { row: r, col: c };
+      if (piece) {
+        const stack = getPieceStack(piece);
+        if (stack.some(p => p.type === 'k' && p.color === color)) {
+          return { row: r, col: c };
+        }
       }
     }
   }
@@ -104,11 +123,11 @@ export function findKing(board: Board, color: PieceColor): Square | null {
  * Core Variant Rule:
  * - Variant A: A piece can ONLY capture an opponent piece if both pieces have EQUAL capture tallies!
  * - Variant B: A piece can capture any opponent piece with a tally count LESS THAN OR EQUAL to its own tally (attacker.captureTally >= target.captureTally).
- * - Variant C: Teleport Chess! Normal piece capture permissions.
+ * - Variant C & D: Standard chess capture permissions. In Variant D, opposing landing captures entire stack!
  */
 export function canCapture(attacker: Piece, target: Piece, variantId: string = 'A'): boolean {
   if (attacker.color === target.color) return false;
-  if (variantId === 'C') {
+  if (variantId === 'C' || variantId === 'D') {
     return true;
   }
   if (variantId === 'B') {
@@ -124,41 +143,63 @@ export function getPseudoLegalMoves(
   board: Board,
   from: Square,
   lastMove: Move | null = null,
-  variantId: string = 'A'
+  variantId: string = 'A',
+  stackIndex?: number
 ): Square[] {
   const piece = board[from.row][from.col];
   if (!piece) return [];
 
   const moves: Square[] = [];
   const { row, col } = from;
-  const color = piece.color;
+  const stack = getPieceStack(piece);
+  // In Variant D, use the piece at stackIndex (defaults to top piece: stack.length - 1)
+  const activePiece = (variantId === 'D' && stackIndex !== undefined && stackIndex >= 0 && stackIndex < stack.length)
+    ? stack[stackIndex]
+    : stack[stack.length - 1];
+
+  const color = activePiece.color;
   const oppColor: PieceColor = color === 'w' ? 'b' : 'w';
 
-  switch (piece.type) {
+  switch (activePiece.type) {
     case 'p': {
       const dir = color === 'w' ? -1 : 1;
       const startRow = color === 'w' ? 6 : 1;
 
       // Single step forward
       const fRow = row + dir;
-      if (fRow >= 0 && fRow < 8 && !board[fRow][col]) {
-        moves.push({ row: fRow, col });
-
-        // Double step forward
-        const dRow = row + dir * 2;
-        if (row === startRow && !board[dRow][col]) {
-          moves.push({ row: dRow, col });
+      if (fRow >= 0 && fRow < 8) {
+        const target = board[fRow][col];
+        if (!target) {
+          moves.push({ row: fRow, col });
+          // Double step forward
+          const dRow = row + dir * 2;
+          if (row === startRow && dRow >= 0 && dRow < 8) {
+            const dTarget = board[dRow][col];
+            if (!dTarget) {
+              moves.push({ row: dRow, col });
+            } else if (variantId === 'D' && dTarget.color === color) {
+              // Variant D: Pawn can stack forward onto friendly piece!
+              moves.push({ row: dRow, col });
+            }
+          }
+        } else if (variantId === 'D' && target.color === color) {
+          // Variant D: Pawn can stack forward onto friendly piece!
+          moves.push({ row: fRow, col });
         }
       }
 
-      // Standard Captures
+      // Standard Captures and Variant D Stacking
       [-1, 1].forEach(dc => {
         const cCol = col + dc;
         if (fRow >= 0 && fRow < 8 && cCol >= 0 && cCol < 8) {
           const target = board[fRow][cCol];
-          if (target && target.color === oppColor) {
-            // Check tally rule based on variant!
-            if (canCapture(piece, target, variantId)) {
+          if (target) {
+            if (target.color === oppColor) {
+              if (canCapture(activePiece, target, variantId)) {
+                moves.push({ row: fRow, col: cCol });
+              }
+            } else if (variantId === 'D' && target.color === color) {
+              // Variant D: Pawn can land diagonally on own piece to stack!
               moves.push({ row: fRow, col: cCol });
             }
           }
@@ -169,7 +210,7 @@ export function getPseudoLegalMoves(
       if (lastMove && lastMove.piece.type === 'p' && Math.abs(lastMove.from.row - lastMove.to.row) === 2) {
         if (lastMove.to.row === row && Math.abs(lastMove.to.col - col) === 1) {
           const epTarget = board[lastMove.to.row][lastMove.to.col];
-          if (epTarget && epTarget.color === oppColor && canCapture(piece, epTarget, variantId)) {
+          if (epTarget && epTarget.color === oppColor && canCapture(activePiece, epTarget, variantId)) {
             moves.push({ row: row + dir, col: lastMove.to.col });
           }
         }
@@ -189,7 +230,10 @@ export function getPseudoLegalMoves(
           const target = board[r][c];
           if (!target) {
             moves.push({ row: r, col: c });
-          } else if (target.color === oppColor && canCapture(piece, target, variantId)) {
+          } else if (target.color === oppColor && canCapture(activePiece, target, variantId)) {
+            moves.push({ row: r, col: c });
+          } else if (variantId === 'D' && target.color === color) {
+            // Variant D: Knight hops onto friendly piece and stacks!
             moves.push({ row: r, col: c });
           }
         }
@@ -207,7 +251,10 @@ export function getPseudoLegalMoves(
           if (!target) {
             moves.push({ row: r, col: c });
           } else {
-            if (target.color === oppColor && canCapture(piece, target, variantId)) {
+            if (target.color === oppColor && canCapture(activePiece, target, variantId)) {
+              moves.push({ row: r, col: c });
+            } else if (variantId === 'D' && target.color === color) {
+              // Variant D: Bishop lands on friendly piece and stacks!
               moves.push({ row: r, col: c });
             }
             break; // Ray blocked
@@ -229,7 +276,10 @@ export function getPseudoLegalMoves(
           if (!target) {
             moves.push({ row: r, col: c });
           } else {
-            if (target.color === oppColor && canCapture(piece, target, variantId)) {
+            if (target.color === oppColor && canCapture(activePiece, target, variantId)) {
+              moves.push({ row: r, col: c });
+            } else if (variantId === 'D' && target.color === color) {
+              // Variant D: Rook lands on friendly piece and stacks!
               moves.push({ row: r, col: c });
             }
             break; // Ray blocked
@@ -254,7 +304,10 @@ export function getPseudoLegalMoves(
           if (!target) {
             moves.push({ row: r, col: c });
           } else {
-            if (target.color === oppColor && canCapture(piece, target, variantId)) {
+            if (target.color === oppColor && canCapture(activePiece, target, variantId)) {
+              moves.push({ row: r, col: c });
+            } else if (variantId === 'D' && target.color === color) {
+              // Variant D: Queen lands on friendly piece and stacks!
               moves.push({ row: r, col: c });
             }
             break; // Ray blocked
@@ -279,14 +332,17 @@ export function getPseudoLegalMoves(
           const target = board[r][c];
           if (!target) {
             moves.push({ row: r, col: c });
-          } else if (target.color === oppColor && canCapture(piece, target, variantId)) {
+          } else if (target.color === oppColor && canCapture(activePiece, target, variantId)) {
+            moves.push({ row: r, col: c });
+          } else if (variantId === 'D' && target.color === color) {
+            // Variant D: King hops onto friendly piece and stacks!
             moves.push({ row: r, col: c });
           }
         }
       });
 
       // Castling
-      if (!piece.hasMoved) {
+      if (!activePiece.hasMoved) {
         // Kingside castling (col 7 rook)
         const rookK = board[row][7];
         if (rookK && rookK.type === 'r' && !rookK.hasMoved) {
@@ -337,6 +393,168 @@ export function isKingInCheck(
   return false;
 }
 
+export interface StackableMoveResult {
+  nextBoard: Board;
+  moveRecord: Move;
+  capturedPieces: Piece[];
+  isGameOver: boolean;
+  winner: PieceColor | null;
+  isStacking: boolean;
+  carriedPieces: Piece[];
+  leftBehindPieces: Piece[];
+  finalStackHeight: number;
+}
+
+/**
+ * Executes a move in Variant D (Stackable Chess)
+ * Moving piece carries all pieces above it in the stack. Pieces below remain on the square.
+ * Landing on a friendly piece stacks onto it! Landing on an enemy square captures the entire stack!
+ */
+export function applyStackableMove(
+  board: Board,
+  from: Square,
+  to: Square,
+  stackIndex?: number,
+  comboCounter: number = 1
+): StackableMoveResult {
+  const nextBoard = copyBoard(board);
+  const sourceCell = nextBoard[from.row][from.col];
+  if (!sourceCell) {
+    throw new Error(`applyStackableMove: No piece at square ${from.row},${from.col}`);
+  }
+
+  const sourceStack = getPieceStack(sourceCell);
+  const activeIdx = (stackIndex !== undefined && stackIndex >= 0 && stackIndex < sourceStack.length)
+    ? stackIndex
+    : sourceStack.length - 1;
+
+  const movingPiece = sourceStack[activeIdx];
+  const movingSlice = sourceStack.slice(activeIdx);
+  const leftBehindPieces = sourceStack.slice(0, activeIdx);
+  const carriedPieces = sourceStack.slice(activeIdx + 1);
+
+  const destCell = nextBoard[to.row][to.col];
+  let capturedPieces: Piece[] = [];
+  let isGameOver = false;
+  let winner: PieceColor | null = null;
+  let isStacking = false;
+  let newDestStack: Piece[] = [];
+
+  if (destCell && destCell.color !== movingPiece.color) {
+    // Enemy target -> captures entire enemy stack!
+    capturedPieces = getPieceStack(destCell);
+    const hasEnemyKing = capturedPieces.some(p => p.type === 'k');
+    if (hasEnemyKing) {
+      isGameOver = true;
+      winner = movingPiece.color;
+    }
+    newDestStack = movingSlice;
+  } else if (destCell && destCell.color === movingPiece.color) {
+    // Friendly target -> stacks onto friendly piece!
+    isStacking = true;
+    newDestStack = [...getPieceStack(destCell), ...movingSlice];
+  } else {
+    // Empty square
+    newDestStack = movingSlice;
+  }
+
+  // Handle pawn promotions
+  const isPawnPromotion = (movingPiece.color === 'w' && to.row === 0) || (movingPiece.color === 'b' && to.row === 7);
+  if (isPawnPromotion) {
+    newDestStack = newDestStack.map(p => {
+      if (p.type === 'p') {
+        return { ...p, type: 'q' as PieceType };
+      }
+      return p;
+    });
+  }
+
+  // Place on destination
+  const topPiece = newDestStack[newDestStack.length - 1];
+  nextBoard[to.row][to.col] = {
+    ...topPiece,
+    captureTally: topPiece.captureTally + capturedPieces.length,
+    hasMoved: true,
+    stack: newDestStack.length > 1 ? newDestStack : undefined,
+  };
+
+  // Update source square
+  if (leftBehindPieces.length === 0) {
+    nextBoard[from.row][from.col] = null;
+  } else {
+    const topRemaining = leftBehindPieces[leftBehindPieces.length - 1];
+    nextBoard[from.row][from.col] = {
+      ...topRemaining,
+      stack: leftBehindPieces.length > 1 ? leftBehindPieces : undefined,
+    };
+  }
+
+  // Handle castling rook
+  if (movingPiece.type === 'k' && Math.abs(from.col - to.col) === 2) {
+    if (to.col === 6) {
+      const rook = nextBoard[from.row][7];
+      if (rook) {
+        nextBoard[from.row][5] = { ...rook, hasMoved: true };
+        nextBoard[from.row][7] = null;
+      }
+    } else if (to.col === 2) {
+      const rook = nextBoard[from.row][0];
+      if (rook) {
+        nextBoard[from.row][3] = { ...rook, hasMoved: true };
+        nextBoard[from.row][0] = null;
+      }
+    }
+  }
+
+  // Notation
+  const driverSym = movingPiece.type === 'p' ? '' : movingPiece.type.toUpperCase();
+  const fromCoord = squareToCoords(from);
+  const toCoord = squareToCoords(to);
+  let notation = '';
+
+  if (isStacking) {
+    notation = `${driverSym}${fromCoord}🥞${toCoord} [Stack ${newDestStack.length}]`;
+  } else if (capturedPieces.length > 0) {
+    notation = `${driverSym}${fromCoord}x${toCoord}${capturedPieces.length > 1 ? ` (${capturedPieces.length}x)` : ''}`;
+  } else {
+    notation = `${driverSym}${fromCoord}-${toCoord}`;
+  }
+
+  if (isGameOver) {
+    notation += ' 👑 King Captured!';
+  }
+
+  const moveRecord: Move = {
+    id: `move-${Date.now()}-${Math.random().toString(36).substr(2, 4)}`,
+    from,
+    to,
+    piece: movingPiece,
+    capturedPiece: capturedPieces[0] || null,
+    capturedStack: capturedPieces.length > 0 ? capturedPieces : undefined,
+    isCapture: capturedPieces.length > 0,
+    stackIndex: activeIdx,
+    isStacking,
+    tallyBefore: movingPiece.captureTally,
+    tallyAfter: movingPiece.captureTally + capturedPieces.length,
+    notation,
+    timestamp: Date.now(),
+    comboCount: capturedPieces.length > 0 ? comboCounter : 0,
+    boardState: copyBoard(nextBoard),
+  };
+
+  return {
+    nextBoard,
+    moveRecord,
+    capturedPieces,
+    isGameOver,
+    winner,
+    isStacking,
+    carriedPieces,
+    leftBehindPieces,
+    finalStackHeight: newDestStack.length,
+  };
+}
+
 /**
  * Filter pseudo-legal moves to strictly legal moves (that don't leave King in check, or direct King captures)
  */
@@ -344,7 +562,8 @@ export function getValidMoves(
   board: Board,
   from: Square,
   lastMove: Move | null = null,
-  variantId: string = 'A'
+  variantId: string = 'A',
+  stackIndex?: number
 ): Square[] {
   const piece = board[from.row][from.col];
   if (!piece) return [];
@@ -352,6 +571,30 @@ export function getValidMoves(
   // If piece has rift sickness, it is disoriented and stunned for this turn
   if (piece.riftSick) {
     return [];
+  }
+
+  // Variant D (Stackable Chess) validation
+  if (variantId === 'D') {
+    const stack = getPieceStack(piece);
+    const activeIdx = (stackIndex !== undefined && stackIndex >= 0 && stackIndex < stack.length)
+      ? stackIndex
+      : stack.length - 1;
+    const pseudoMoves = getPseudoLegalMoves(board, from, lastMove, 'D', activeIdx);
+
+    const validMoves: Square[] = [];
+    for (const to of pseudoMoves) {
+      try {
+        const { nextBoard, isGameOver } = applyStackableMove(board, from, to, activeIdx, 1);
+        if (isGameOver) {
+          validMoves.push(to);
+        } else if (!isKingInCheck(nextBoard, piece.color, lastMove, 'D')) {
+          validMoves.push(to);
+        }
+      } catch {
+        // Skip invalid simulation
+      }
+    }
+    return validMoves;
   }
 
   const pseudoMoves = getPseudoLegalMoves(board, from, lastMove, variantId);
@@ -413,18 +656,29 @@ export function getAllValidMovesForColor(
   color: PieceColor,
   lastMove: Move | null = null,
   variantId: string = 'A'
-): { from: Square; to: Square; piece: Piece }[] {
-  const allMoves: { from: Square; to: Square; piece: Piece }[] = [];
+): { from: Square; to: Square; piece: Piece; stackIndex?: number }[] {
+  const allMoves: { from: Square; to: Square; piece: Piece; stackIndex?: number }[] = [];
 
   for (let r = 0; r < 8; r++) {
     for (let c = 0; c < 8; c++) {
       const piece = board[r][c];
       if (piece && piece.color === color) {
         const from = { row: r, col: c };
-        const validTos = getValidMoves(board, from, lastMove, variantId);
-        validTos.forEach(to => {
-          allMoves.push({ from, to, piece });
-        });
+
+        if (variantId === 'D') {
+          const stack = getPieceStack(piece);
+          for (let sIdx = 0; sIdx < stack.length; sIdx++) {
+            const validTos = getValidMoves(board, from, lastMove, 'D', sIdx);
+            validTos.forEach(to => {
+              allMoves.push({ from, to, piece, stackIndex: sIdx });
+            });
+          }
+        } else {
+          const validTos = getValidMoves(board, from, lastMove, variantId);
+          validTos.forEach(to => {
+            allMoves.push({ from, to, piece });
+          });
+        }
       }
     }
   }

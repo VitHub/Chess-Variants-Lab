@@ -39,6 +39,8 @@ export const Header: React.FC<HeaderProps> = ({
         return 'Variant B: Tally Hierarchy (≤ Tally)';
       case 'C':
         return 'Variant C: Teleport Chess (Dual Realm)';
+      case 'D':
+        return 'Variant D: Stackable Chess ("Stack & Crack")';
       default:
         return `Variant ${id}`;
     }

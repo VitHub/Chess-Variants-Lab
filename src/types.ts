@@ -8,6 +8,7 @@ export interface Piece {
   captureTally: number; // Internal tally of opponent pieces captured
   hasMoved?: boolean;
   riftSick?: boolean; // 1-turn disorientation stun from teleporting
+  stack?: Piece[]; // Variant D (Stackable Chess): full stack of pieces from bottom [0] to top [length - 1]
 }
 
 export interface Square {
@@ -45,6 +46,9 @@ export interface Move {
   isScatterSaved?: boolean;
   boardIndex?: 0 | 1; // 0 = Left Board (Realm 1), 1 = Right Board (Realm 2)
   isCapture: boolean;
+  stackIndex?: number;
+  isStacking?: boolean;
+  capturedStack?: Piece[];
   tallyBefore: number;
   tallyAfter: number;
   notation: string;

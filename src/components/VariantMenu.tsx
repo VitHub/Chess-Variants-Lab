@@ -74,11 +74,12 @@ export const VariantMenu: React.FC<VariantMenuProps> = ({
   // Generate A through Z variants
   const variants = Array.from({ length: 26 }, (_, i) => {
     const letter = String.fromCharCode(65 + i);
-    const isActive = letter === 'A' || letter === 'B' || letter === 'C';
+    const isActive = letter === 'A' || letter === 'B' || letter === 'C' || letter === 'D';
     let subtitle = 'Reserved Variant';
     if (letter === 'A') subtitle = 'Equal Tally Capture';
     if (letter === 'B') subtitle = 'Tally Hierarchy (≤ Tally)';
     if (letter === 'C') subtitle = 'Teleport Chess (Dual Realm)';
+    if (letter === 'D') subtitle = 'Stackable Chess ("Stack & Crack")';
 
     return {
       id: letter,
@@ -469,6 +470,44 @@ export const VariantMenu: React.FC<VariantMenuProps> = ({
                   </span>
                   <p>
                     <strong className="text-cyan-300">King Teleport & Victory:</strong> Capturing the enemy King teleports it to the other realm unless the destination is blocked. If destination is occupied, the King is permanently defeated and you win! Pawns can also become Queens on either board!
+                  </p>
+                </div>
+              </>
+            ) : selectedVariant === 'D' ? (
+              <>
+                <div className="flex items-start gap-2 rounded-lg bg-zinc-950/60 p-2 border border-zinc-800/80">
+                  <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-amber-500/20 text-[10px] font-bold text-amber-400">
+                    1
+                  </span>
+                  <p>
+                    <strong className="text-amber-300">Checker Disks & Hover Diagram:</strong> Pieces are styled as thin tournament disks (inspired by "Stack & Crack"). Hovering over any square reveals the stacked piece diagram on the left panel!
+                  </p>
+                </div>
+
+                <div className="flex items-start gap-2 rounded-lg bg-zinc-950/60 p-2 border border-zinc-800/80">
+                  <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-amber-500/20 text-[10px] font-bold text-amber-400">
+                    2
+                  </span>
+                  <p>
+                    <strong className="text-amber-300">Friendly Stacking:</strong> Any of a player's pieces can land on that same player's own pieces, stacking them! There is no limit to how many pieces can stack together.
+                  </p>
+                </div>
+
+                <div className="flex items-start gap-2 rounded-lg bg-zinc-950/60 p-2 border border-zinc-800/80">
+                  <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-amber-500/20 text-[10px] font-bold text-amber-400">
+                    3
+                  </span>
+                  <p>
+                    <strong className="text-amber-300">Stack Splitting & Movement:</strong> When moving a stack, the player can choose <u className="underline decoration-amber-500">any piece in the stack</u>. The chosen piece and all pieces above it move together, while pieces below stay behind!
+                  </p>
+                </div>
+
+                <div className="flex items-start gap-2 rounded-lg bg-zinc-950/60 p-2 border border-zinc-800/80">
+                  <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-amber-500/20 text-[10px] font-bold text-amber-400">
+                    4
+                  </span>
+                  <p>
+                    <strong className="text-amber-300">Stack Capture & King Hopping:</strong> Landing on an enemy square captures the entire enemy stack at once! A King can hop onto friendly pieces to borrow their movement (riding along on a rook, knight, bishop, or queen)!
                   </p>
                 </div>
               </>

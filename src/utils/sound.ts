@@ -360,4 +360,42 @@ export class SoundEngine {
     shimmer.start(now + 0.08);
     shimmer.stop(now + 0.32);
   }
+
+  // Variant D: Checker Disk Stacking "Thunk & Click" Sound (Stack & Crack Style)
+  public static playStackSound(stackHeight: number = 2) {
+    if (!this.enabled) return;
+    const ctx = getAudioContext();
+    if (!ctx) return;
+
+    const now = ctx.currentTime;
+    const masterGain = ctx.createGain();
+    masterGain.gain.setValueAtTime(this.volume, now);
+    masterGain.connect(ctx.destination);
+
+    // Deep wood/ceramic body thud
+    const thud = ctx.createOscillator();
+    const thudGain = ctx.createGain();
+    thud.type = 'triangle';
+    thud.frequency.setValueAtTime(140 + Math.min(stackHeight * 20, 160), now);
+    thud.frequency.exponentialRampToValueAtTime(60, now + 0.08);
+    thudGain.gain.setValueAtTime(0.28, now);
+    thudGain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+    thud.connect(thudGain);
+    thudGain.connect(masterGain);
+    thud.start(now);
+    thud.stop(now + 0.09);
+
+    // Sharp surface disk click
+    const click = ctx.createOscillator();
+    const clickGain = ctx.createGain();
+    click.type = 'sine';
+    click.frequency.setValueAtTime(800 + Math.min(stackHeight * 120, 1200), now);
+    click.frequency.exponentialRampToValueAtTime(300, now + 0.04);
+    clickGain.gain.setValueAtTime(0.22, now);
+    clickGain.gain.exponentialRampToValueAtTime(0.001, now + 0.045);
+    click.connect(clickGain);
+    clickGain.connect(masterGain);
+    click.start(now);
+    click.stop(now + 0.045);
+  }
 }

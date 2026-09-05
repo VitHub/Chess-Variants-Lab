@@ -1,5 +1,5 @@
 import { Board, Piece, PieceColor, Square } from '../types';
-import { canCapture, findKing, isKingInCheck } from './chessRules';
+import { canCapture, findKing, getPieceStack, isKingInCheck } from './chessRules';
 
 // Material base values
 const PIECE_VALUES: Record<string, number> = {
@@ -35,9 +35,8 @@ const KNIGHT_TABLE = [
 ];
 
 /**
- * In-place zero-allocation evaluation function
+ * Position evaluation function
  */
-
 export function evaluateBoard(board: Board, aiColor: PieceColor): number {
   let score = 0;
 
@@ -46,22 +45,32 @@ export function evaluateBoard(board: Board, aiColor: PieceColor): number {
       const piece = board[r][c];
       if (!piece) continue;
 
-      let val = PIECE_VALUES[piece.type] || 0;
+      const stack = getPieceStack(piece);
+      let totalPieceVal = 0;
 
-      // Add tally bonus (higher tally pieces have captured more and are potent)
-      val += piece.captureTally * 45;
+      for (const p of stack) {
+        let val = PIECE_VALUES[p.type] || 0;
+        val += p.captureTally * 45;
 
-      // Position bonus
-      if (piece.type === 'p') {
-        val += piece.color === 'w' ? PAWN_TABLE[r][c] : PAWN_TABLE[7 - r][c];
-      } else if (piece.type === 'n') {
-        val += KNIGHT_TABLE[r][c];
+        // Position bonus
+        if (p.type === 'p') {
+          val += p.color === 'w' ? PAWN_TABLE[r][c] : PAWN_TABLE[7 - r][c];
+        } else if (p.type === 'n') {
+          val += KNIGHT_TABLE[r][c];
+        }
+
+        totalPieceVal += val;
+      }
+
+      // Bonus for tactical stacking versatility
+      if (stack.length > 1) {
+        totalPieceVal += (stack.length - 1) * 75;
       }
 
       if (piece.color === aiColor) {
-        score += val;
+        score += totalPieceVal;
       } else {
-        score -= val;
+        score -= totalPieceVal;
       }
     }
   }
@@ -72,18 +81,19 @@ export function evaluateBoard(board: Board, aiColor: PieceColor): number {
 interface AIMove {
   from: Square;
   to: Square;
+  stackIndex?: number;
   score: number;
 }
 
 /**
- * Zero-memory fast generator for pseudo-legal/legal moves during AI search
+ * Fast generator for pseudo-legal/legal moves during AI search
  */
 function getFastMoves(
   board: Board,
   color: PieceColor,
   variantId: string = 'A'
-): { from: Square; to: Square; isKingCapture: boolean }[] {
-  const moves: { from: Square; to: Square; isKingCapture: boolean }[] = [];
+): { from: Square; to: Square; stackIndex?: number; isKingCapture: boolean }[] {
+  const moves: { from: Square; to: Square; stackIndex?: number; isKingCapture: boolean }[] = [];
   const oppColor: PieceColor = color === 'w' ? 'b' : 'w';
 
   for (let r = 0; r < 8; r++) {
@@ -92,14 +102,30 @@ function getFastMoves(
       if (!piece || piece.color !== color) continue;
 
       const from = { row: r, col: c };
+      const stack = getPieceStack(piece);
 
-      // Pseudo move destinations
-      const targets = getFastTargetsForPiece(board, from, piece, variantId);
-      for (const to of targets) {
-        const targetPiece = board[to.row][to.col];
-        const isKingCapture = targetPiece !== null && targetPiece.type === 'k' && targetPiece.color === oppColor;
-
-        moves.push({ from, to, isKingCapture });
+      if (variantId === 'D') {
+        for (let sIdx = 0; sIdx < stack.length; sIdx++) {
+          const activePiece = stack[sIdx];
+          const targets = getFastTargetsForPiece(board, from, activePiece, variantId);
+          for (const to of targets) {
+            const targetPiece = board[to.row][to.col];
+            let isKingCapture = false;
+            if (targetPiece && targetPiece.color === oppColor) {
+              const targetStack = getPieceStack(targetPiece);
+              isKingCapture = targetStack.some(p => p.type === 'k');
+            }
+            moves.push({ from, to, stackIndex: sIdx, isKingCapture });
+          }
+        }
+      } else {
+        // Pseudo move destinations
+        const targets = getFastTargetsForPiece(board, from, piece, variantId);
+        for (const to of targets) {
+          const targetPiece = board[to.row][to.col];
+          const isKingCapture = targetPiece !== null && targetPiece.type === 'k' && targetPiece.color === oppColor;
+          moves.push({ from, to, isKingCapture });
+        }
       }
     }
   }
@@ -135,11 +161,20 @@ function getFastTargetsForPiece(
       const startRow = color === 'w' ? 6 : 1;
 
       const fRow = row + dir;
-      if (fRow >= 0 && fRow < 8 && !board[fRow][col]) {
-        targets.push({ row: fRow, col });
-        const dRow = row + dir * 2;
-        if (row === startRow && !board[dRow][col]) {
-          targets.push({ row: dRow, col });
+      if (fRow >= 0 && fRow < 8) {
+        const target = board[fRow][col];
+        if (!target) {
+          targets.push({ row: fRow, col });
+          const dRow = row + dir * 2;
+          if (row === startRow && dRow >= 0 && dRow < 8) {
+            const dTarget = board[dRow][col];
+            if (!dTarget || (variantId === 'D' && dTarget.color === color)) {
+              targets.push({ row: dRow, col });
+            }
+          }
+        } else if (variantId === 'D' && target.color === color) {
+          // Variant D: Pawn stacks forward
+          targets.push({ row: fRow, col });
         }
       }
 
@@ -147,8 +182,12 @@ function getFastTargetsForPiece(
         const cCol = col + dc;
         if (fRow >= 0 && fRow < 8 && cCol >= 0 && cCol < 8) {
           const target = board[fRow][cCol];
-          if (target && target.color === oppColor && canCapture(piece, target, variantId)) {
-            targets.push({ row: fRow, col: cCol });
+          if (target) {
+            if (target.color === oppColor && canCapture(piece, target, variantId)) {
+              targets.push({ row: fRow, col: cCol });
+            } else if (variantId === 'D' && target.color === color) {
+              targets.push({ row: fRow, col: cCol });
+            }
           }
         }
       });
@@ -165,6 +204,8 @@ function getFastTargetsForPiece(
         if (r >= 0 && r < 8 && c >= 0 && c < 8) {
           const target = board[r][c];
           if (!target || (target.color === oppColor && canCapture(piece, target, variantId))) {
+            targets.push({ row: r, col: c });
+          } else if (variantId === 'D' && target.color === color) {
             targets.push({ row: r, col: c });
           }
         }
@@ -190,6 +231,8 @@ function getFastTargetsForPiece(
           } else {
             if (target.color === oppColor && canCapture(piece, target, variantId)) {
               targets.push({ row: r, col: c });
+            } else if (variantId === 'D' && target.color === color) {
+              targets.push({ row: r, col: c });
             }
             break;
           }
@@ -211,6 +254,8 @@ function getFastTargetsForPiece(
         if (r >= 0 && r < 8 && c >= 0 && c < 8) {
           const target = board[r][c];
           if (!target || (target.color === oppColor && canCapture(piece, target, variantId))) {
+            targets.push({ row: r, col: c });
+          } else if (variantId === 'D' && target.color === color) {
             targets.push({ row: r, col: c });
           }
         }
@@ -314,14 +359,14 @@ export function findBestMove(
   aiColor: PieceColor,
   difficulty: 'easy' | 'medium' | 'hard',
   variantId: string = 'A'
-): { from: Square; to: Square } | null {
+): { from: Square; to: Square; stackIndex?: number } | null {
   const moves = getFastMoves(board, aiColor, variantId);
   if (moves.length === 0) return null;
 
   // 1. Check instant win King captures
   const kingCaptureMove = moves.find(m => m.isKingCapture);
   if (kingCaptureMove) {
-    return { from: kingCaptureMove.from, to: kingCaptureMove.to };
+    return { from: kingCaptureMove.from, to: kingCaptureMove.to, stackIndex: kingCaptureMove.stackIndex };
   }
 
   // Easy mode: Random with slight bias toward captures
@@ -329,16 +374,16 @@ export function findBestMove(
     const captures = moves.filter(m => board[m.to.row][m.to.col] !== null);
     if (captures.length > 0 && Math.random() < 0.7) {
       const selected = captures[Math.floor(Math.random() * captures.length)];
-      return { from: selected.from, to: selected.to };
+      return { from: selected.from, to: selected.to, stackIndex: selected.stackIndex };
     }
     const selected = moves[Math.floor(Math.random() * moves.length)];
-    return { from: selected.from, to: selected.to };
+    return { from: selected.from, to: selected.to, stackIndex: selected.stackIndex };
   }
 
   // Search depth based on difficulty
   const maxDepth = difficulty === 'medium' ? 2 : 3;
 
-  let bestMove: { from: Square; to: Square } | null = null;
+  let bestMove: { from: Square; to: Square; stackIndex?: number } | null = null;
   let bestScore = -Infinity;
 
   for (const move of moves) {
@@ -361,11 +406,11 @@ export function findBestMove(
 
     if (score > bestScore) {
       bestScore = score;
-      bestMove = { from: move.from, to: move.to };
+      bestMove = { from: move.from, to: move.to, stackIndex: move.stackIndex };
     }
   }
 
-  return bestMove || (moves[0] ? { from: moves[0].from, to: moves[0].to } : null);
+  return bestMove || (moves[0] ? { from: moves[0].from, to: moves[0].to, stackIndex: moves[0].stackIndex } : null);
 }
 
 export interface TeleportAIMovePlan {

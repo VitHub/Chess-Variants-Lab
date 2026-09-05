@@ -29,6 +29,8 @@ import {
   getAllValidMovesForColor,
   getQuantumShadowStatus,
   isRiftGateway,
+  applyStackableMove,
+  isKingInCheck,
 } from './utils/chessRules';
 import { findBestMove, findTeleportAIMoves } from './utils/ai';
 import {
@@ -96,6 +98,7 @@ export default function App() {
   const [playbackSpeed, setPlaybackSpeed] = useState<number>(1);
   const [hoveredSquare, setHoveredSquare] = useState<Square | null>(null);
   const [inspectedSquare, setInspectedSquare] = useState<Square | null>(null);
+  const [selectedStackIndex, setSelectedStackIndex] = useState<number | null>(null);
   const [captureEffectPos1, setCaptureEffectPos1] = useState<{ row: number; col: number } | null>(null);
   const [captureEffectPos2, setCaptureEffectPos2] = useState<{ row: number; col: number } | null>(null);
   const [teleportEffectPos1, setTeleportEffectPos1] = useState<{ row: number; col: number } | null>(null);
@@ -182,9 +185,9 @@ export default function App() {
     advanceTurnVariantC(board, board2);
   }, [advanceTurnVariantC, board, board2]);
 
-  // Execute a move on Board 1 (Standard or Left Board in Variant C)
+  // Execute a move on Board 1 (Standard, Left Board in Variant C, or Stackable Chess in Variant D)
   const handleExecuteMoveBoard1 = useCallback(
-    (from: Square, to: Square) => {
+    (from: Square, to: Square, stackIndex?: number) => {
       const piece = board[from.row][from.col];
       if (!piece) return;
 
@@ -263,6 +266,95 @@ export default function App() {
         if (newMoved.board2 || b2Moves.length === 0) {
           advanceTurnVariantC(result.nextBoardCurrent, result.nextBoardAlt);
         }
+      } else if (selectedVariant === 'D') {
+        // Variant D: Stackable Chess Move (Stack & Crack rules)
+        const result = applyStackableMove(
+          board,
+          from,
+          to,
+          stackIndex,
+          moveHistory.length + 1
+        );
+
+        const {
+          nextBoard,
+          moveRecord,
+          capturedPieces,
+          isGameOver,
+          winner: stackWinner,
+          isStacking,
+          finalStackHeight,
+        } = result;
+
+        if (isStacking) {
+          SoundEngine.playStackSound(finalStackHeight);
+          triggerToast(`🥞 Stacking disks! Stack height is now ${finalStackHeight}.`, 'teleport');
+        }
+
+        if (capturedPieces.length > 0) {
+          SoundEngine.playCaptureExplosion(moveRecord.comboCount);
+          setCaptureEffectPos1(to);
+          setTimeout(() => setCaptureEffectPos1(null), 500);
+
+          const capSummary = capturedPieces
+            .map((p) => `${p.color === 'w' ? 'White' : 'Black'} ${p.type.toUpperCase()}`)
+            .join(', ');
+          triggerToast(`💥 Captured stack of ${capturedPieces.length} disks (${capSummary})!`, 'capture');
+
+          capturedPieces.forEach((p) => {
+            if (p.color === 'w') {
+              setCapturedWhite((prev) => [...prev, p]);
+            } else {
+              setCapturedBlack((prev) => [...prev, p]);
+            }
+          });
+        }
+
+        const nextTurn: PieceColor = currentTurn === 'w' ? 'b' : 'w';
+        const newHistory = [...moveHistory, moveRecord];
+
+        setBoard(nextBoard);
+        setCurrentTurn(nextTurn);
+        setMoveHistory(newHistory);
+        setCurrentMoveIndex(-1);
+        setSelectedStackIndex(null);
+        setInspectedSquare(null);
+
+        if (isGameOver && stackWinner) {
+          setGameStatus('king_captured');
+          setWinner(stackWinner);
+          setIsGameOverOpen(true);
+        } else {
+          // Check legal moves and check condition for next player
+          const oppMoves = getAllValidMovesForColor(nextBoard, nextTurn, moveRecord, 'D');
+          const inCheck = isKingInCheck(nextBoard, nextTurn, moveRecord, 'D');
+
+          if (oppMoves.length === 0) {
+            if (inCheck) {
+              setGameStatus('checkmate');
+              setWinner(currentTurn);
+              setIsGameOverOpen(true);
+            } else {
+              setGameStatus('stalemate');
+              setIsGameOverOpen(true);
+            }
+          } else if (inCheck) {
+            setGameStatus('check');
+            SoundEngine.playCheckAlert();
+          } else {
+            setGameStatus('active');
+          }
+        }
+
+        saveGameState({
+          board: nextBoard,
+          turn: nextTurn,
+          moveHistory: newHistory,
+          variantId: 'D',
+          capturedWhite,
+          capturedBlack,
+          timestamp: Date.now(),
+        });
       } else {
         // Variant A & B: Standard Single Board Move
         const { nextBoard, moveRecord, capturedPiece } = applyMove(
@@ -511,10 +603,10 @@ export default function App() {
             }, 300);
           }
         } else {
-          // AI plays Variant A / B
+          // AI plays Variant A / B / D
           const bestMove = findBestMove(board, currentTurn, settings.aiDifficulty, selectedVariant);
           if (bestMove) {
-            handleExecuteMoveBoard1(bestMove.from, bestMove.to);
+            handleExecuteMoveBoard1(bestMove.from, bestMove.to, bestMove.stackIndex);
           }
         }
       } catch (error) {
@@ -576,6 +668,8 @@ export default function App() {
     setCurrentMoveIndex(-1);
     setIsPlayingBack(false);
     setEventToast(null);
+    setInspectedSquare(null);
+    setSelectedStackIndex(null);
   };
 
   // Select variant handler
@@ -714,6 +808,10 @@ export default function App() {
               blackPieceColor={settings.blackPieceColor}
               blackPieceStroke={settings.blackPieceStroke}
               variantId={selectedVariant}
+              selectedStackIndex={selectedStackIndex}
+              onSelectStackIndex={setSelectedStackIndex}
+              currentTurn={currentTurn}
+              isInteractive={isHumanTurn && !isAiThinking && currentMoveIndex === -1}
             />
           </div>
 
@@ -896,7 +994,7 @@ export default function App() {
                 </div>
               </div>
             ) : (
-              /* Single Chessboard for Variant A and Variant B */
+              /* Single Chessboard for Variant A, Variant B, and Variant D (Stackable Chess) */
               <Chessboard
                 board={displayedBoard1}
                 currentTurn={currentTurn}
@@ -911,7 +1009,15 @@ export default function App() {
                 blackPieceColor={settings.blackPieceColor}
                 blackPieceStroke={settings.blackPieceStroke}
                 variantId={selectedVariant}
+                boardLabel={selectedVariant === 'D' ? 'Stack & Crack Checkerboard' : undefined}
                 showTallyOverlay={settings.showTallyOverlay}
+                selectedSquare={inspectedSquare}
+                onSelectSquare={(sq) => {
+                  setInspectedSquare(sq);
+                  if (!sq) setSelectedStackIndex(null);
+                }}
+                selectedStackIndex={selectedStackIndex}
+                onSelectStackIndex={setSelectedStackIndex}
               />
             )}
 

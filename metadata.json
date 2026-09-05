@@ -1,6 +1,6 @@
 {
   "name": "Chess Variants Lab",
-  "description": "An interactive chess variant engine featuring Variant A (Equal Tally Capture), Variant B (Tally Hierarchy), Variant C (Dual-Realm Teleport Chess), customizable game modes, move recording and playback, position snapshots, synthesized Web Audio effects, and offline persistence.",
+  "description": "An interactive chess variant engine featuring Variant A (Equal Tally Capture), Variant B (Tally Hierarchy), Variant C (Dual-Realm Teleport Chess), Variant D (Stackable Chess with Stack & Crack disk mechanics), customizable game modes, move recording and playback, position snapshots, synthesized Web Audio effects, and offline persistence.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }
